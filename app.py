@@ -133,9 +133,10 @@ html_code = """<!DOCTYPE html>
     const motion = FM.motion || {
       div: (p) => <div {...p}>{p.children}</div>,
       button: (p) => <button {...p}>{p.children}</button>,
-      span: (p) => <span {...p}>{p.children}</span>,
     };
     const MotionConfig = FM.MotionConfig || (({ children }) => <>{children}</>);
+
+    const STORAGE_KEY = 'fleet_v63_persistent_batches_v1';
 
     class ErrorBoundary extends Component {
       constructor(props) {
@@ -175,13 +176,28 @@ html_code = """<!DOCTYPE html>
       }
     };
 
-    const INITIAL_RECORDS = [
-      { id: 'TRP-9021', date: '2026-11-10', vehicleNo: 'DL-01-AB-1234', client: 'Busybees', staff: 'Ramesh Kumar', route: 'Delhi → Bhiwandi', status: 'Trip Closed', remarks: 'Delayed at NH48 toll barrier' },
-      { id: 'TRP-9022', date: '2026-11-09', vehicleNo: 'MH-04-CD-5678', client: 'DHL', staff: 'Suresh Patil', route: 'Bhiwandi → Delhi', status: 'Trip Closed', remarks: 'Severe heavy rain & traffic jam' },
-      { id: 'TRP-9023', date: '2026-11-08', vehicleNo: 'HR-26-EE-9901', client: 'Trackon', staff: 'Vikram Singh', route: 'Gurugram → Jaipur DC', status: 'Trip Closed', remarks: 'Vehicle tyre breakdown at Rewari' },
-      { id: 'TRP-9024', date: '2026-11-08', vehicleNo: 'KA-05-FF-4321', client: 'Busybees', staff: 'Anand Rao', route: 'Bengaluru → Chennai', status: 'In-Transit', remarks: 'Single driver rest pause' },
-      { id: 'TRP-9025', date: '2026-10-25', vehicleNo: 'GJ-01-GG-7788', client: 'DHL', staff: 'Jignesh Patel', route: 'Ahmedabad → Surat', status: 'Trip Closed', remarks: 'On-time handover' },
-    ];
+    const sanitizeClient = (name) => {
+      const raw = (name || '').trim();
+      const lower = raw.toLowerCase();
+      if (lower.includes('busybees')) return 'Busybees';
+      if (lower.includes('dhl')) return 'DHL';
+      if (lower.includes('trackon')) return 'Trackon';
+      return raw || 'Unknown Client';
+    };
+
+    const DEMO_BATCH = {
+      id: 'demo-dataset',
+      fileName: 'Demo_Dataset.xlsx',
+      uploadedAt: 'Built-in Sample',
+      isDemo: true,
+      records: [
+        { id: 'TRP-9021', date: '2026-11-10', vehicleNo: 'DL-01-AB-1234', client: 'Busybees', staff: 'Ramesh Kumar', route: 'Delhi → Bhiwandi', status: 'Trip Closed', remarks: 'Delayed at NH48 toll barrier' },
+        { id: 'TRP-9022', date: '2026-11-09', vehicleNo: 'MH-04-CD-5678', client: 'DHL', staff: 'Suresh Patil', route: 'Bhiwandi → Delhi', status: 'Trip Closed', remarks: 'Severe heavy rain & traffic jam' },
+        { id: 'TRP-9023', date: '2026-11-08', vehicleNo: 'HR-26-EE-9901', client: 'Trackon', staff: 'Vikram Singh', route: 'Gurugram → Jaipur DC', status: 'Trip Closed', remarks: 'Vehicle tyre breakdown at Rewari' },
+        { id: 'TRP-9024', date: '2026-11-08', vehicleNo: 'KA-05-FF-4321', client: 'Busybees', staff: 'Anand Rao', route: 'Bengaluru → Chennai', status: 'In-Transit', remarks: 'Single driver rest pause' },
+        { id: 'TRP-9025', date: '2026-10-25', vehicleNo: 'GJ-01-GG-7788', client: 'DHL', staff: 'Jignesh Patel', route: 'Ahmedabad → Surat', status: 'Trip Closed', remarks: 'On-time handover' },
+      ]
+    };
 
     const NAV_ITEMS = [
       { id: 'overall', label: 'Over All Performance', icon: 'activity' },
@@ -192,21 +208,59 @@ html_code = """<!DOCTYPE html>
       { id: 'ai_review', label: 'AI Delay Review', icon: 'bot' },
     ];
 
+    const loadInitialBatches = () => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+        if (saved && Array.isArray(saved.batches)) {
+          return saved;
+        }
+      } catch (e) {
+        console.warn('Storage read failed:', e);
+      }
+      return { batches: [DEMO_BATCH], demoDismissed: false };
+    };
+
     function App() {
-      const [records, setRecords] = useState(INITIAL_RECORDS);
+      const [store, setStore] = useState(loadInitialBatches);
       const [activeTab, setActiveTab] = useState('overall');
       const [selectedClient, setSelectedClient] = useState('');
       const [selectedStaff, setSelectedStaff] = useState('');
       const [aiCategory, setAiCategory] = useState('ALL');
+      const [uploadStatus, setUploadStatus] = useState('');
+
+      useEffect(() => {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+        } catch (e) {
+          console.warn('Storage write failed:', e);
+        }
+      }, [store]);
+
+      const batches = store.batches || [];
+
+      const records = useMemo(() => {
+        const seen = new Set();
+        const merged = [];
+        batches.forEach((batch) => {
+          (batch.records || []).forEach((r) => {
+            const sig = `${r.id}|${r.date}|${r.vehicleNo}|${r.route}`;
+            if (!seen.has(sig)) {
+              seen.add(sig);
+              merged.push({ ...r, _file: batch.fileName, _batchId: batch.id });
+            }
+          });
+        });
+        return merged;
+      }, [batches]);
 
       const isDelayed = (r) => {
         const txt = `${r.status} ${r.remarks}`.toLowerCase();
-        return ['delay', 'breakdown', 'jam', 'leak', 'rest', 'tyre', 'rain'].some(k => txt.includes(k));
+        return ['delay', 'breakdown', 'jam', 'leak', 'rest', 'tyre', 'rain', 'congestion', 'sickness'].some(k => txt.includes(k));
       };
 
       const metrics = useMemo(() => {
         const total = records.length;
-        const inTransit = records.filter(r => r.status.toLowerCase().includes('transit')).length;
+        const inTransit = records.filter(r => (r.status || '').toLowerCase().includes('transit')).length;
         const delayed = records.filter(isDelayed).length;
         const closed = Math.max(0, total - inTransit - delayed);
         const sla = total ? Math.round(((total - delayed) / total) * 100) : 100;
@@ -220,15 +274,14 @@ html_code = """<!DOCTYPE html>
           if (!map[k]) map[k] = { name: k, total: 0, closed: 0, delayed: 0 };
           map[k].total += 1;
           if (isDelayed(r)) map[k].delayed += 1;
-          else if (!r.status.toLowerCase().includes('transit')) map[k].closed += 1;
+          else if (!(r.status || '').toLowerCase().includes('transit')) map[k].closed += 1;
         });
-        return Object.values(map).map(x => ({
-          ...x,
-          sla: x.total ? Math.max(0, Math.round(((x.total - x.delayed) / x.total) * 100)) : 100
-        }));
+        return Object.values(map)
+          .map(x => ({ ...x, sla: x.total ? Math.max(0, Math.round(((x.total - x.delayed) / x.total) * 100)) : 100 }))
+          .sort((a, b) => b.total - a.total);
       };
 
-      const clientStats = useMemo(() => groupBy(r => r.client), [records]);
+      const clientStats = useMemo(() => groupBy(r => sanitizeClient(r.client)), [records]);
       const staffStats = useMemo(() => groupBy(r => r.staff), [records]);
       const routeStats = useMemo(() => groupBy(r => r.route), [records]);
       const delayedRows = useMemo(() => records.filter(isDelayed), [records]);
@@ -236,40 +289,109 @@ html_code = """<!DOCTYPE html>
       const handleExcelUpload = async (e) => {
         const files = Array.from(e.target.files || []);
         if (!files.length) return;
-        const parsedRows = [];
+
+        const newBatches = [];
+        let addedRows = 0;
+
         for (let f = 0; f < files.length; f++) {
-          const buf = await files[f].arrayBuffer();
-          const wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
-          wb.SheetNames.forEach(name => {
-            const json = XLSX.utils.sheet_to_json(wb.Sheets[name], { defval: '' });
-            json.forEach((row, i) => {
-              const keys = Object.keys(row);
-              const pick = (cands) => {
-                const k = keys.find(key => cands.some(c => key.toLowerCase().replace(/[^a-z0-9]/g, '').includes(c)));
-                return k ? String(row[k]).trim() : '';
-              };
-              const vehicleNo = pick(['lorry', 'vehicle', 'truck', 'regno']);
-              const client = pick(['party', 'client', 'customer']);
-              if (!vehicleNo && !client) return;
-              parsedRows.push({
-                id: `TRP-${f + 1}-${i + 1}`,
-                date: pick(['date', 'desp']) || '2026-11-10',
-                vehicleNo: (vehicleNo || `VEH-${i + 1}`).toUpperCase(),
-                client: client || 'General',
-                staff: pick(['staff', 'driver', 'foreman']) || 'Assigned',
-                route: pick(['route']) || `${pick(['from']) || 'Origin'} → ${pick(['destination', 'to']) || 'Dest'}`,
-                status: pick(['status']) || 'Trip Closed',
-                remarks: pick(['remark', 'reason', 'delay']) || 'On-time',
+          const file = files[f];
+          const parsedRows = [];
+          try {
+            const buf = await file.arrayBuffer();
+            const wb = XLSX.read(new Uint8Array(buf), { type: 'array', cellDates: true });
+            wb.SheetNames.forEach((name, sIdx) => {
+              const json = XLSX.utils.sheet_to_json(wb.Sheets[name], { defval: '', raw: false });
+              json.forEach((row, i) => {
+                const keys = Object.keys(row);
+                const pick = (cands) => {
+                  const k = keys.find(key => cands.some(c => key.toLowerCase().replace(/[^a-z0-9]/g, '').includes(c)));
+                  return k ? String(row[k]).trim() : '';
+                };
+                const vehicleNo = pick(['lorry', 'vehicle', 'truck', 'regno', 'rcno']);
+                const client = pick(['party', 'client', 'customer', 'account']);
+                const tripId = pick(['tripid', 'challan', 'docket', 'lrno', 'cnno']);
+                if (!vehicleNo && !client && !tripId) return;
+
+                const rawFrom = pick(['from', 'origin']);
+                const rawDest = pick(['destination', 'dest', 'to']);
+                const rawDate = pick(['date', 'desp', 'arrival', 'closing']);
+                let formattedDate = '2026-11-10';
+                if (rawDate) {
+                  const d = new Date(rawDate);
+                  if (!isNaN(d.getTime())) formattedDate = d.toISOString().split('T')[0];
+                  else formattedDate = rawDate;
+                }
+
+                parsedRows.push({
+                  id: tripId || `${file.name.slice(0, 8)}-S${sIdx + 1}-${i + 1}`,
+                  date: formattedDate,
+                  vehicleNo: (vehicleNo || `VEH-${i + 1}`).toUpperCase(),
+                  client: sanitizeClient(client),
+                  staff: pick(['controllingstaff', 'foreman', 'staff', 'driver']) || 'Assigned',
+                  route: pick(['route', 'corridor']) || `${rawFrom || 'Origin'} → ${rawDest || 'Dest'}`,
+                  status: pick(['status', 'tripstatus']) || 'Trip Closed',
+                  remarks: pick(['trackingremark', 'remark', 'reason', 'delay']) || 'On-time',
+                });
               });
             });
-          });
+          } catch (err) {
+            console.error(`Failed parsing ${file.name}:`, err);
+          }
+
+          if (parsedRows.length) {
+            addedRows += parsedRows.length;
+            newBatches.push({
+              id: `${file.name}-${file.size}-${Date.now()}-${f}`,
+              fileName: file.name,
+              uploadedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              isDemo: false,
+              records: parsedRows,
+            });
+          }
         }
-        if (parsedRows.length) setRecords(parsedRows);
+
+        if (newBatches.length) {
+          setStore((prev) => {
+            // Keep existing uploaded batches; only drop built-in Demo once user uploads real files
+            const existingReal = (prev.batches || []).filter(b => !b.isDemo);
+            return {
+              batches: [...existingReal, ...newBatches],
+              demoDismissed: true,
+            };
+          });
+          setUploadStatus(`Merged ${newBatches.length} file(s) (+${addedRows} rows). Data stays until removed.`);
+        } else {
+          setUploadStatus('No valid trip rows detected in selected file(s).');
+        }
         e.target.value = '';
       };
 
-      const selectTab = (id) => {
-        setActiveTab(id);
+      const removeBatch = (batchId) => {
+        setStore((prev) => {
+          const remaining = (prev.batches || []).filter(b => b.id !== batchId);
+          return {
+            batches: remaining,
+            demoDismissed: remaining.length === 0 ? true : prev.demoDismissed,
+          };
+        });
+      };
+
+      const clearAllData = () => {
+        setStore({ batches: [], demoDismissed: true });
+        setUploadStatus('All uploaded datasets removed.');
+      };
+
+      const restoreDemoData = () => {
+        setStore({ batches: [DEMO_BATCH], demoDismissed: false });
+        setUploadStatus('Demo dataset restored.');
+      };
+
+      const exportMergedExcel = () => {
+        if (!records.length) return;
+        const ws = XLSX.utils.json_to_sheet(records.map(({ _batchId, ...rest }) => rest));
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Merged_Fleet_Data');
+        XLSX.writeFile(wb, `Fleet_Merged_${new Date().toISOString().slice(0, 10)}.xlsx`);
       };
 
       return (
@@ -279,7 +401,7 @@ html_code = """<!DOCTYPE html>
             <aside className="w-full md:w-64 glass-panel p-4 flex flex-col gap-4 shrink-0 z-20">
               <div className="px-2 py-1">
                 <div className="font-black text-sm tracking-wider">FLEET CONTROL</div>
-                <div className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>V63 Studio Edition</div>
+                <div className="text-[10px] font-mono" style={{ color: 'var(--text-muted)' }}>V63 Studio • Persistent Store</div>
               </div>
 
               <nav className="flex md:flex-col gap-1.5 overflow-x-auto pb-1" aria-label="Dashboard sections">
@@ -289,7 +411,7 @@ html_code = """<!DOCTYPE html>
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => selectTab(item.id)}
+                      onClick={() => setActiveTab(item.id)}
                       aria-pressed={active}
                       className={`relative z-10 w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-[11px] font-bold text-left whitespace-nowrap cursor-pointer transition-all ${
                         active ? 'sidebar-active' : 'hover:bg-black/5'
@@ -303,10 +425,58 @@ html_code = """<!DOCTYPE html>
                 })}
               </nav>
 
-              <label className="mt-auto cursor-pointer accent-btn px-4 py-2.5 rounded-2xl text-xs font-extrabold text-center block">
-                Upload Excel Files
-                <input type="file" accept=".xlsx,.xls,.csv" multiple onChange={handleExcelUpload} className="hidden" />
-              </label>
+              {/* Uploaded Files Manager (Remove only on user action) */}
+              <div className="mt-auto space-y-2 pt-3 border-t" style={{ borderColor: 'var(--border-color)' }}>
+                <div className="flex items-center justify-between text-[10px] font-mono font-bold" style={{ color: 'var(--text-muted)' }}>
+                  <span>LOADED FILES ({batches.length})</span>
+                  {batches.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={clearAllData}
+                      className="text-rose-700 hover:underline cursor-pointer"
+                    >
+                      Remove All
+                    </button>
+                  )}
+                </div>
+
+                <div className="max-h-36 overflow-y-auto space-y-1.5 pr-0.5">
+                  {batches.length === 0 ? (
+                    <div className="text-[10px] p-2.5 rounded-xl border text-center" style={{ borderColor: 'var(--border-sub)', color: 'var(--text-muted)' }}>
+                      No files loaded.
+                      <button type="button" onClick={restoreDemoData} className="block mx-auto mt-1 underline font-bold cursor-pointer" style={{ color: 'var(--accent)' }}>
+                        Load Demo
+                      </button>
+                    </div>
+                  ) : (
+                    batches.map((b) => (
+                      <div
+                        key={b.id}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[10px] border"
+                        style={{ background: 'var(--bg-header)', borderColor: 'var(--border-sub)' }}
+                      >
+                        <div className="truncate">
+                          <div className="font-bold truncate">{b.fileName}</div>
+                          <div className="font-mono opacity-70">{b.records.length} rows • {b.uploadedAt}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeBatch(b.id)}
+                          title="Remove this file"
+                          className="px-1.5 py-0.5 rounded-md font-black text-rose-700 hover:bg-rose-100 cursor-pointer shrink-0"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <label className="cursor-pointer accent-btn px-4 py-2.5 rounded-2xl text-xs font-extrabold text-center block">
+                  + Add / Upload Excel Files
+                  <input type="file" accept=".xlsx,.xls,.csv" multiple onChange={handleExcelUpload} className="hidden" />
+                </label>
+              </div>
             </aside>
 
             {/* Main Content */}
@@ -314,14 +484,27 @@ html_code = """<!DOCTYPE html>
               <div className="hero-banner rounded-3xl p-5 flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="text-[10px] font-mono uppercase tracking-wider opacity-80">
-                    Active View: {activeTab} • {records.length} Trips
+                    Active View: {activeTab} • {records.length} Merged Trips • {batches.length} File(s)
                   </div>
                   <h1 className="text-xl md:text-2xl font-black">
                     {NAV_ITEMS.find(n => n.id === activeTab)?.label}
                   </h1>
+                  {uploadStatus && (
+                    <div className="text-[11px] font-mono text-rose-100 mt-1">{uploadStatus}</div>
+                  )}
                 </div>
-                <div className="px-3.5 py-1.5 rounded-full bg-white/15 text-xs font-mono font-bold">
-                  SLA {metrics.sla}%
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={exportMergedExcel}
+                    disabled={!records.length}
+                    className="px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-40 text-xs font-mono font-bold cursor-pointer"
+                  >
+                    Export Merged .xlsx
+                  </button>
+                  <div className="px-3.5 py-1.5 rounded-full bg-white/15 text-xs font-mono font-bold">
+                    SLA {metrics.sla}%
+                  </div>
                 </div>
               </div>
 
@@ -343,176 +526,183 @@ html_code = """<!DOCTYPE html>
                 ))}
               </div>
 
-              {/* Tab Content — keyed cleanly so data always updates on click */}
               <div key={activeTab} className="glass-panel rounded-3xl p-4 overflow-x-auto">
-                {activeTab === 'overall' && (
-                  <table className="w-full grid-table text-xs">
-                    <thead>
-                      <tr>
-                        <th className="text-left px-3 py-2.5">ROUTE</th>
-                        <th className="text-center px-3 py-2.5">TOTAL</th>
-                        <th className="text-center px-3 py-2.5">CLOSED</th>
-                        <th className="text-center px-3 py-2.5">DELAYED</th>
-                        <th className="text-center px-3 py-2.5">SLA %</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {routeStats.map(r => (
-                        <tr key={r.name}>
-                          <td className="px-3 py-2.5 font-semibold">{r.name}</td>
-                          <td className="px-3 py-2.5 text-center font-mono">{r.total}</td>
-                          <td className="px-3 py-2.5 text-center font-mono">{r.closed}</td>
-                          <td className="px-3 py-2.5 text-center font-mono">{r.delayed}</td>
-                          <td className="px-3 py-2.5 text-center font-mono font-black">{r.sla}%</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
+                {records.length === 0 ? (
+                  <div className="text-center py-10 text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
+                    Dataset empty. Upload one or more Excel files from the sidebar to populate reports.
+                  </div>
+                ) : (
+                  <>
+                    {activeTab === 'overall' && (
+                      <table className="w-full grid-table text-xs">
+                        <thead>
+                          <tr>
+                            <th className="text-left px-3 py-2.5">ROUTE</th>
+                            <th className="text-center px-3 py-2.5">TOTAL</th>
+                            <th className="text-center px-3 py-2.5">CLOSED</th>
+                            <th className="text-center px-3 py-2.5">DELAYED</th>
+                            <th className="text-center px-3 py-2.5">SLA %</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {routeStats.map(r => (
+                            <tr key={r.name}>
+                              <td className="px-3 py-2.5 font-semibold">{r.name}</td>
+                              <td className="px-3 py-2.5 text-center font-mono">{r.total}</td>
+                              <td className="px-3 py-2.5 text-center font-mono">{r.closed}</td>
+                              <td className="px-3 py-2.5 text-center font-mono">{r.delayed}</td>
+                              <td className="px-3 py-2.5 text-center font-mono font-black">{r.sla}%</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
 
-                {activeTab === 'client' && (
-                  <table className="w-full grid-table text-xs">
-                    <thead>
-                      <tr>
-                        <th className="text-left px-3 py-2.5">CLIENT</th>
-                        <th className="text-center px-3 py-2.5">TOTAL</th>
-                        <th className="text-center px-3 py-2.5">DELAYED</th>
-                        <th className="text-center px-3 py-2.5">SLA %</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {clientStats.map(c => (
-                        <tr key={c.name}>
-                          <td className="px-3 py-2.5 font-bold">{c.name}</td>
-                          <td className="px-3 py-2.5 text-center font-mono">{c.total}</td>
-                          <td className="px-3 py-2.5 text-center font-mono">{c.delayed}</td>
-                          <td className="px-3 py-2.5 text-center font-mono font-black">{c.sla}%</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
+                    {activeTab === 'client' && (
+                      <table className="w-full grid-table text-xs">
+                        <thead>
+                          <tr>
+                            <th className="text-left px-3 py-2.5">CLIENT</th>
+                            <th className="text-center px-3 py-2.5">TOTAL</th>
+                            <th className="text-center px-3 py-2.5">DELAYED</th>
+                            <th className="text-center px-3 py-2.5">SLA %</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {clientStats.map(c => (
+                            <tr key={c.name}>
+                              <td className="px-3 py-2.5 font-bold">{c.name}</td>
+                              <td className="px-3 py-2.5 text-center font-mono">{c.total}</td>
+                              <td className="px-3 py-2.5 text-center font-mono">{c.delayed}</td>
+                              <td className="px-3 py-2.5 text-center font-mono font-black">{c.sla}%</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
 
-                {activeTab === 'staff' && (
-                  <table className="w-full grid-table text-xs">
-                    <thead>
-                      <tr>
-                        <th className="text-left px-3 py-2.5">STAFF</th>
-                        <th className="text-center px-3 py-2.5">TOTAL</th>
-                        <th className="text-center px-3 py-2.5">DELAYED</th>
-                        <th className="text-center px-3 py-2.5">SLA %</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {staffStats.map(s => (
-                        <tr key={s.name}>
-                          <td className="px-3 py-2.5 font-bold">{s.name}</td>
-                          <td className="px-3 py-2.5 text-center font-mono">{s.total}</td>
-                          <td className="px-3 py-2.5 text-center font-mono">{s.delayed}</td>
-                          <td className="px-3 py-2.5 text-center font-mono font-black">{s.sla}%</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
+                    {activeTab === 'staff' && (
+                      <table className="w-full grid-table text-xs">
+                        <thead>
+                          <tr>
+                            <th className="text-left px-3 py-2.5">STAFF</th>
+                            <th className="text-center px-3 py-2.5">TOTAL</th>
+                            <th className="text-center px-3 py-2.5">DELAYED</th>
+                            <th className="text-center px-3 py-2.5">SLA %</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {staffStats.map(s => (
+                            <tr key={s.name}>
+                              <td className="px-3 py-2.5 font-bold">{s.name}</td>
+                              <td className="px-3 py-2.5 text-center font-mono">{s.total}</td>
+                              <td className="px-3 py-2.5 text-center font-mono">{s.delayed}</td>
+                              <td className="px-3 py-2.5 text-center font-mono font-black">{s.sla}%</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
 
-                {activeTab === 'arrival' && (
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap gap-2">
-                      <select value={selectedClient} onChange={e => setSelectedClient(e.target.value)} className="px-3 py-1.5 rounded-xl border text-xs font-bold">
-                        <option value="">All Clients</option>
-                        {clientStats.map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
-                      </select>
-                      <select value={selectedStaff} onChange={e => setSelectedStaff(e.target.value)} className="px-3 py-1.5 rounded-xl border text-xs font-bold">
-                        <option value="">All Staff</option>
-                        {staffStats.map(s => <option key={s.name} value={s.name}>{s.name}</option>)}
-                      </select>
-                    </div>
-                    <table className="w-full grid-table text-xs">
-                      <thead>
-                        <tr>
-                          <th className="text-left px-3 py-2.5">TRIP</th>
-                          <th className="text-left px-3 py-2.5">DATE</th>
-                          <th className="text-left px-3 py-2.5">VEHICLE</th>
-                          <th className="text-left px-3 py-2.5">CLIENT</th>
-                          <th className="text-left px-3 py-2.5">ROUTE</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {records
-                          .filter(r => (!selectedClient || r.client === selectedClient) && (!selectedStaff || r.staff === selectedStaff))
-                          .map(r => (
-                            <tr key={r.id}>
-                              <td className="px-3 py-2.5 font-mono">{r.id}</td>
-                              <td className="px-3 py-2.5 font-mono">{r.date}</td>
+                    {activeTab === 'arrival' && (
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap gap-2">
+                          <select value={selectedClient} onChange={e => setSelectedClient(e.target.value)} className="px-3 py-1.5 rounded-xl border text-xs font-bold">
+                            <option value="">All Clients</option>
+                            {clientStats.map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
+                          </select>
+                          <select value={selectedStaff} onChange={e => setSelectedStaff(e.target.value)} className="px-3 py-1.5 rounded-xl border text-xs font-bold">
+                            <option value="">All Staff</option>
+                            {staffStats.map(s => <option key={s.name} value={s.name}>{s.name}</option>)}
+                          </select>
+                        </div>
+                        <table className="w-full grid-table text-xs">
+                          <thead>
+                            <tr>
+                              <th className="text-left px-3 py-2.5">SOURCE FILE</th>
+                              <th className="text-left px-3 py-2.5">DATE</th>
+                              <th className="text-left px-3 py-2.5">VEHICLE</th>
+                              <th className="text-left px-3 py-2.5">CLIENT</th>
+                              <th className="text-left px-3 py-2.5">ROUTE</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {records
+                              .filter(r => (!selectedClient || sanitizeClient(r.client) === selectedClient) && (!selectedStaff || r.staff === selectedStaff))
+                              .map((r, idx) => (
+                                <tr key={`${r.id}-${idx}`}>
+                                  <td className="px-3 py-2.5 font-mono text-[10px]">{r._file}</td>
+                                  <td className="px-3 py-2.5 font-mono">{r.date}</td>
+                                  <td className="px-3 py-2.5 font-mono font-bold">{r.vehicleNo}</td>
+                                  <td className="px-3 py-2.5">{sanitizeClient(r.client)}</td>
+                                  <td className="px-3 py-2.5">{r.route}</td>
+                                </tr>
+                              ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
+                    {activeTab === 'delay' && (
+                      <table className="w-full grid-table text-xs">
+                        <thead>
+                          <tr>
+                            <th className="text-left px-3 py-2.5">VEHICLE</th>
+                            <th className="text-left px-3 py-2.5">CLIENT</th>
+                            <th className="text-left px-3 py-2.5">ROUTE</th>
+                            <th className="text-left px-3 py-2.5">REMARK</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {delayedRows.map((r, idx) => (
+                            <tr key={`${r.id}-${idx}`}>
                               <td className="px-3 py-2.5 font-mono font-bold">{r.vehicleNo}</td>
-                              <td className="px-3 py-2.5">{r.client}</td>
+                              <td className="px-3 py-2.5">{sanitizeClient(r.client)}</td>
                               <td className="px-3 py-2.5">{r.route}</td>
+                              <td className="px-3 py-2.5 font-semibold" style={{ color: 'var(--num-delay)' }}>{r.remarks}</td>
                             </tr>
                           ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                        </tbody>
+                      </table>
+                    )}
 
-                {activeTab === 'delay' && (
-                  <table className="w-full grid-table text-xs">
-                    <thead>
-                      <tr>
-                        <th className="text-left px-3 py-2.5">VEHICLE</th>
-                        <th className="text-left px-3 py-2.5">CLIENT</th>
-                        <th className="text-left px-3 py-2.5">ROUTE</th>
-                        <th className="text-left px-3 py-2.5">REMARK</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {delayedRows.map(r => (
-                        <tr key={r.id}>
-                          <td className="px-3 py-2.5 font-mono font-bold">{r.vehicleNo}</td>
-                          <td className="px-3 py-2.5">{r.client}</td>
-                          <td className="px-3 py-2.5">{r.route}</td>
-                          <td className="px-3 py-2.5 font-semibold" style={{ color: 'var(--num-delay)' }}>{r.remarks}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-
-                {activeTab === 'ai_review' && (
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap gap-2">
-                      {['ALL', 'Breakdown', 'Traffic Jam', 'Single Driver'].map(cat => (
-                        <button
-                          key={cat}
-                          type="button"
-                          onClick={() => setAiCategory(cat)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${aiCategory === cat ? 'sidebar-active' : 'border'}`}
-                        >
-                          {cat}
-                        </button>
-                      ))}
-                    </div>
-                    <table className="w-full grid-table text-xs">
-                      <thead>
-                        <tr>
-                          <th className="text-left px-3 py-2.5">VEHICLE</th>
-                          <th className="text-left px-3 py-2.5">REMARK</th>
-                          <th className="text-left px-3 py-2.5">RECOMMENDED ACTION</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {delayedRows
-                          .filter(r => aiCategory === 'ALL' || r.remarks.toLowerCase().includes(aiCategory.toLowerCase().split(' ')[0]))
-                          .map(r => (
-                            <tr key={r.id}>
-                              <td className="px-3 py-2.5 font-mono font-bold">{r.vehicleNo}</td>
-                              <td className="px-3 py-2.5">{r.remarks}</td>
-                              <td className="px-3 py-2.5" style={{ color: 'var(--accent)' }}>Escalate with controlling staff & verify GPS log</td>
-                            </tr>
+                    {activeTab === 'ai_review' && (
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap gap-2">
+                          {['ALL', 'Breakdown', 'Traffic Jam', 'Single Driver'].map(cat => (
+                            <button
+                              key={cat}
+                              type="button"
+                              onClick={() => setAiCategory(cat)}
+                              className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${aiCategory === cat ? 'sidebar-active' : 'border'}`}
+                            >
+                              {cat}
+                            </button>
                           ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </div>
+                        <table className="w-full grid-table text-xs">
+                          <thead>
+                            <tr>
+                              <th className="text-left px-3 py-2.5">VEHICLE</th>
+                              <th className="text-left px-3 py-2.5">REMARK</th>
+                              <th className="text-left px-3 py-2.5">RECOMMENDED ACTION</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {delayedRows
+                              .filter(r => aiCategory === 'ALL' || r.remarks.toLowerCase().includes(aiCategory.toLowerCase().split(' ')[0]))
+                              .map((r, idx) => (
+                                <tr key={`${r.id}-${idx}`}>
+                                  <td className="px-3 py-2.5 font-mono font-bold">{r.vehicleNo}</td>
+                                  <td className="px-3 py-2.5">{r.remarks}</td>
+                                  <td className="px-3 py-2.5" style={{ color: 'var(--accent)' }}>Escalate with controlling staff & verify GPS log</td>
+                                </tr>
+                              ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             </main>
