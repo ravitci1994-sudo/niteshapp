@@ -19,7 +19,7 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-html_code = """<!DOCTYPE html>
+html_code = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -247,9 +247,9 @@ html_code = """<!DOCTYPE html>
       // Global Filters
       const [selectedMonth, setSelectedMonth] = useState('');
       const [selectedClient, setSelectedClient] = useState('');
-      const [selectedStatus, setSelectedStatus] = useState(''); // '', 'On Time', 'Delay'
+      const [selectedStatus, setSelectedStatus] = useState('');
       const [selectedStaff, setSelectedStaff] = useState('');
-      const [selectedRemarkFilter, setSelectedRemarkFilter] = useState(''); // '', 'with', 'without'
+      const [selectedRemarkFilter, setSelectedRemarkFilter] = useState('');
 
       const [aiCategory, setAiCategory] = useState('ALL');
       const [uploadStatus, setUploadStatus] = useState('');
@@ -269,7 +269,7 @@ html_code = """<!DOCTYPE html>
         const merged = [];
         batches.forEach((batch) => {
           (batch.records || []).forEach((r) => {
-            const sig = `${r.id}\vert{}${r.date}|${r.vehicleNo}\vert{}${r.route}`;
+            const sig = `${r.id}|${r.date}|${r.vehicleNo}|${r.route}`;
             if (!seen.has(sig)) {
               seen.add(sig);
               merged.push({
@@ -285,7 +285,7 @@ html_code = """<!DOCTYPE html>
       }, [batches]);
 
       const isDelayed = (r) => {
-        const txt = `${r.status \vert{}\vert{} ''}${r.remarks || ''}`.toLowerCase();
+        const txt = `${r.status || ''} ${r.remarks || ''}`.toLowerCase();
         return ['delay', 'late', 'breakdown', 'jam', 'leak', 'rest', 'tyre', 'rain', 'congestion', 'sickness'].some(k => txt.includes(k));
       };
 
@@ -408,17 +408,19 @@ html_code = """<!DOCTYPE html>
                 }
 
                 parsedRows.push({
-                  id: tripId || `${file.name.slice(0, 8)}-S${sIdx + 1}-${i + 1}`, date: formattedDate, vehicleNo: (vehicleNo \vert{}\vert{} `VEH-${i + 1}`).toUpperCase(),
+                  id: tripId || `${file.name.slice(0, 8)}-S${sIdx + 1}-${i + 1}`,
+                  date: formattedDate,
+                  vehicleNo: (vehicleNo || `VEH-${i + 1}`).toUpperCase(),
                   client: sanitizeClient(client),
                   staff: pick(['controllingstaff', 'controlling', 'foreman', 'staff', 'driver']) || 'Unassigned',
-                  route: pick(['route', 'corridor']) || `${rawFrom \vert{}\vert{} 'Origin'} →${rawDest || 'Dest'}`,
+                  route: pick(['route', 'corridor']) || `${rawFrom || 'Origin'} → ${rawDest || 'Dest'}`,
                   status: pick(['status', 'tripstatus']) || 'Trip Closed',
                   remarks: pick(['trackingremark', 'remark', 'reason', 'delay']) || '',
                 });
               });
             });
           } catch (err) {
-            console.error(`Failed parsing \${file.name}:`, err);
+            console.error(`Failed parsing ${file.name}:`, err);
           }
 
           if (parsedRows.length) {
@@ -473,7 +475,7 @@ html_code = """<!DOCTYPE html>
         const ws = XLSX.utils.json_to_sheet(records.map(({ _batchId, _month, ...rest }) => rest));
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, 'Filtered_Fleet_Data');
-        XLSX.writeFile(wb, `Fleet_Report_\${new Date().toISOString().slice(0, 10)}.xlsx`);
+        XLSX.writeFile(wb, `Fleet_Report_${new Date().toISOString().slice(0, 10)}.xlsx`);
       };
 
       return (
@@ -495,7 +497,7 @@ html_code = """<!DOCTYPE html>
                       type="button"
                       onClick={() => setActiveTab(item.id)}
                       aria-pressed={active}
-                      className={`relative z-10 w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-[11px] font-bold text-left whitespace-nowrap cursor-pointer transition-all \${
+                      className={`relative z-10 w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-[11px] font-bold text-left whitespace-nowrap cursor-pointer transition-all ${
                         active ? 'sidebar-active' : 'hover:bg-black/5'
                       }`}
                       style={!active ? { color: 'var(--text-main)' } : undefined}
@@ -923,4 +925,51 @@ html_code = """<!DOCTYPE html>
                               key={cat}
                               type="button"
                               onClick={() => setAiCategory(cat)}
-                              className={`px-
+                              className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${aiCategory === cat ? 'sidebar-active' : 'border'}`}
+                            >
+                              {cat}
+                            </button>
+                          ))}
+                        </div>
+                        <table className="w-full grid-table text-xs">
+                          <thead>
+                            <tr>
+                              <th className="text-left px-3 py-2.5">VEHICLE</th>
+                              <th className="text-left px-3 py-2.5">CONTROLLING STAFF</th>
+                              <th className="text-left px-3 py-2.5">REMARK</th>
+                              <th className="text-left px-3 py-2.5">RECOMMENDED ACTION</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {delayedRows
+                              .filter(r => aiCategory === 'ALL' || (r.remarks || '').toLowerCase().includes(aiCategory.toLowerCase().split(' ')[0]))
+                              .map((r, idx) => (
+                                <tr key={`${r.id}-${idx}`}>
+                                  <td className="px-3 py-2.5 font-mono font-bold">{r.vehicleNo}</td>
+                                  <td className="px-3 py-2.5">{r.staff}</td>
+                                  <td className="px-3 py-2.5">{r.remarks || '-'}</td>
+                                  <td className="px-3 py-2.5" style={{ color: 'var(--accent)' }}>Escalate with controlling staff & verify GPS log</td>
+                                </tr>
+                              ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </main>
+          </div>
+        </MotionConfig>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(
+      <ErrorBoundary><App /></ErrorBoundary>
+    );
+  </script>
+</body>
+</html>
+"""
+
+components.html(html_code, height=920, scrolling=True)
