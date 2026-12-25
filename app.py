@@ -97,6 +97,12 @@ html_code = """<!DOCTYPE html>
       color: var(--accent-text);
     }
 
+    .filter-select {
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+    }
+
     .grid-table {
       border: 1px solid var(--border-color);
       border-collapse: separate;
@@ -185,6 +191,20 @@ html_code = """<!DOCTYPE html>
       return raw || 'Unknown Client';
     };
 
+    const getMonthKey = (dateStr) => {
+      if (!dateStr) return 'Unknown';
+      const d = new Date(dateStr);
+      if (!isNaN(d.getTime())) {
+        return d.toLocaleString('en-US', { month: 'short', year: 'numeric' });
+      }
+      const m = String(dateStr).match(/(\d{4})-(\d{2})/);
+      if (m) {
+        const dt = new Date(Number(m[1]), Number(m[2]) - 1, 1);
+        return dt.toLocaleString('en-US', { month: 'short', year: 'numeric' });
+      }
+      return 'Unknown';
+    };
+
     const DEMO_BATCH = {
       id: 'demo-dataset',
       fileName: 'Demo_Dataset.xlsx',
@@ -195,7 +215,7 @@ html_code = """<!DOCTYPE html>
         { id: 'TRP-9022', date: '2026-11-09', vehicleNo: 'MH-04-CD-5678', client: 'DHL', staff: 'Suresh Patil', route: 'Bhiwandi → Delhi', status: 'Trip Closed', remarks: 'Severe heavy rain & traffic jam' },
         { id: 'TRP-9023', date: '2026-11-08', vehicleNo: 'HR-26-EE-9901', client: 'Trackon', staff: 'Vikram Singh', route: 'Gurugram → Jaipur DC', status: 'Trip Closed', remarks: 'Vehicle tyre breakdown at Rewari' },
         { id: 'TRP-9024', date: '2026-11-08', vehicleNo: 'KA-05-FF-4321', client: 'Busybees', staff: 'Anand Rao', route: 'Bengaluru → Chennai', status: 'In-Transit', remarks: 'Single driver rest pause' },
-        { id: 'TRP-9025', date: '2026-10-25', vehicleNo: 'GJ-01-GG-7788', client: 'DHL', staff: 'Jignesh Patel', route: 'Ahmedabad → Surat', status: 'Trip Closed', remarks: 'On-time handover' },
+        { id: 'TRP-9025', date: '2026-10-25', vehicleNo: 'GJ-01-GG-7788', client: 'DHL', staff: 'Jignesh Patel', route: 'Ahmedabad → Surat', status: 'Trip Closed', remarks: '' },
       ]
     };
 
@@ -223,8 +243,14 @@ html_code = """<!DOCTYPE html>
     function App() {
       const [store, setStore] = useState(loadInitialBatches);
       const [activeTab, setActiveTab] = useState('overall');
+
+      // Global Filters
+      const [selectedMonth, setSelectedMonth] = useState('');
       const [selectedClient, setSelectedClient] = useState('');
+      const [selectedStatus, setSelectedStatus] = useState(''); // '', 'On Time', 'Delay'
       const [selectedStaff, setSelectedStaff] = useState('');
+      const [selectedRemarkFilter, setSelectedRemarkFilter] = useState(''); // '', 'with', 'without'
+
       const [aiCategory, setAiCategory] = useState('ALL');
       const [uploadStatus, setUploadStatus] = useState('');
 
@@ -238,15 +264,20 @@ html_code = """<!DOCTYPE html>
 
       const batches = store.batches || [];
 
-      const records = useMemo(() => {
+      const allRecords = useMemo(() => {
         const seen = new Set();
         const merged = [];
         batches.forEach((batch) => {
           (batch.records || []).forEach((r) => {
-            const sig = `${r.id}|${r.date}|${r.vehicleNo}|${r.route}`;
+            const sig = `${r.id}\vert{}${r.date}|${r.vehicleNo}\vert{}${r.route}`;
             if (!seen.has(sig)) {
               seen.add(sig);
-              merged.push({ ...r, _file: batch.fileName, _batchId: batch.id });
+              merged.push({
+                ...r,
+                _file: batch.fileName,
+                _batchId: batch.id,
+                _month: getMonthKey(r.date),
+              });
             }
           });
         });
@@ -254,30 +285,84 @@ html_code = """<!DOCTYPE html>
       }, [batches]);
 
       const isDelayed = (r) => {
-        const txt = `${r.status} ${r.remarks}`.toLowerCase();
-        return ['delay', 'breakdown', 'jam', 'leak', 'rest', 'tyre', 'rain', 'congestion', 'sickness'].some(k => txt.includes(k));
+        const txt = `${r.status \vert{}\vert{} ''}${r.remarks || ''}`.toLowerCase();
+        return ['delay', 'late', 'breakdown', 'jam', 'leak', 'rest', 'tyre', 'rain', 'congestion', 'sickness'].some(k => txt.includes(k));
+      };
+
+      const isInTransit = (r) => (r.status || '').toLowerCase().includes('transit');
+
+      const hasRemark = (r) => {
+        const rem = (r.remarks || '').trim();
+        return rem.length > 0 && rem !== '-' && rem.toLowerCase() !== 'on-time' && rem.toLowerCase() !== 'na' && rem.toLowerCase() !== 'n/a';
+      };
+
+      // Filter Dropdown Options
+      const filterOptions = useMemo(() => {
+        const months = Array.from(new Set(allRecords.map(r => r._month).filter(Boolean))).sort();
+        const clients = Array.from(new Set(allRecords.map(r => sanitizeClient(r.client)).filter(Boolean))).sort();
+        const staffs = Array.from(new Set(allRecords.map(r => r.staff).filter(Boolean))).sort();
+        return { months, clients, staffs };
+      }, [allRecords]);
+
+      // Filtered Records
+      const records = useMemo(() => {
+        return allRecords.filter(r => {
+          if (selectedMonth && r._month !== selectedMonth) return false;
+          if (selectedClient && sanitizeClient(r.client) !== selectedClient) return false;
+          if (selectedStaff && r.staff !== selectedStaff) return false;
+          if (selectedStatus === 'On Time' && isDelayed(r)) return false;
+          if (selectedStatus === 'Delay' && !isDelayed(r)) return false;
+          if (selectedRemarkFilter === 'with' && !hasRemark(r)) return false;
+          if (selectedRemarkFilter === 'without' && hasRemark(r)) return false;
+          return true;
+        });
+      }, [allRecords, selectedMonth, selectedClient, selectedStaff, selectedStatus, selectedRemarkFilter]);
+
+      const hasActiveFilters = Boolean(selectedMonth || selectedClient || selectedStatus || selectedStaff || selectedRemarkFilter);
+
+      const resetFilters = () => {
+        setSelectedMonth('');
+        setSelectedClient('');
+        setSelectedStatus('');
+        setSelectedStaff('');
+        setSelectedRemarkFilter('');
       };
 
       const metrics = useMemo(() => {
         const total = records.length;
-        const inTransit = records.filter(r => (r.status || '').toLowerCase().includes('transit')).length;
-        const delayed = records.filter(isDelayed).length;
-        const closed = records.filter(r => !(r.status || '').toLowerCase().includes('transit') && !isDelayed(r)).length;
-        const sla = total ? Math.round(((total - delayed) / total) * 100) : 100;
-        return { total, inTransit, delayed, closed, sla };
+        const totalDelay = records.filter(isDelayed).length;
+        const totalOnTime = Math.max(0, total - totalDelay);
+        const totalPerf = total ? Math.round((totalOnTime / total) * 100) : 100;
+
+        const closedList = records.filter(r => !isInTransit(r));
+        const closedTotal = closedList.length;
+        const closedDelay = closedList.filter(isDelayed).length;
+        const closedOnTime = Math.max(0, closedTotal - closedDelay);
+        const closedPerf = closedTotal ? Math.round((closedOnTime / closedTotal) * 100) : 100;
+
+        const inTransit = records.filter(isInTransit).length;
+        const delayPct = total ? Math.round((totalDelay / total) * 100) : 0;
+
+        return {
+          total, totalOnTime, totalDelay, totalPerf,
+          closedTotal, closedOnTime, closedDelay, closedPerf,
+          inTransit, delayPct
+        };
       }, [records]);
 
       const groupBy = (keyFn) => {
         const map = {};
         records.forEach(r => {
           const k = keyFn(r) || 'Unknown';
-          if (!map[k]) map[k] = { name: k, total: 0, closed: 0, delayed: 0 };
+          if (!map[k]) map[k] = { name: k, total: 0, closed: 0, onTime: 0, delayed: 0 };
           map[k].total += 1;
-          if (isDelayed(r)) map[k].delayed += 1;
-          else if (!(r.status || '').toLowerCase().includes('transit')) map[k].closed += 1;
+          const del = isDelayed(r);
+          if (del) map[k].delayed += 1;
+          else map[k].onTime += 1;
+          if (!isInTransit(r)) map[k].closed += 1;
         });
         return Object.values(map)
-          .map(x => ({ ...x, sla: x.total ? Math.max(0, Math.round(((x.total - x.delayed) / x.total) * 100)) : 100 }))
+          .map(x => ({ ...x, sla: x.total ? Math.max(0, Math.round((x.onTime / x.total) * 100)) : 100 }))
           .sort((a, b) => b.total - a.total);
       };
 
@@ -323,19 +408,17 @@ html_code = """<!DOCTYPE html>
                 }
 
                 parsedRows.push({
-                  id: tripId || `${file.name.slice(0, 8)}-S${sIdx + 1}-${i + 1}`,
-                  date: formattedDate,
-                  vehicleNo: (vehicleNo || `VEH-${i + 1}`).toUpperCase(),
+                  id: tripId || `${file.name.slice(0, 8)}-S${sIdx + 1}-${i + 1}`, date: formattedDate, vehicleNo: (vehicleNo \vert{}\vert{} `VEH-${i + 1}`).toUpperCase(),
                   client: sanitizeClient(client),
-                  staff: pick(['controllingstaff', 'foreman', 'staff', 'driver']) || 'Assigned',
-                  route: pick(['route', 'corridor']) || `${rawFrom || 'Origin'} → ${rawDest || 'Dest'}`,
+                  staff: pick(['controllingstaff', 'controlling', 'foreman', 'staff', 'driver']) || 'Unassigned',
+                  route: pick(['route', 'corridor']) || `${rawFrom \vert{}\vert{} 'Origin'} →${rawDest || 'Dest'}`,
                   status: pick(['status', 'tripstatus']) || 'Trip Closed',
-                  remarks: pick(['trackingremark', 'remark', 'reason', 'delay']) || 'On-time',
+                  remarks: pick(['trackingremark', 'remark', 'reason', 'delay']) || '',
                 });
               });
             });
           } catch (err) {
-            console.error(`Failed parsing ${file.name}:`, err);
+            console.error(`Failed parsing \${file.name}:`, err);
           }
 
           if (parsedRows.length) {
@@ -387,10 +470,10 @@ html_code = """<!DOCTYPE html>
 
       const exportMergedExcel = () => {
         if (!records.length) return;
-        const ws = XLSX.utils.json_to_sheet(records.map(({ _batchId, ...rest }) => rest));
+        const ws = XLSX.utils.json_to_sheet(records.map(({ _batchId, _month, ...rest }) => rest));
         const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, 'Merged_Fleet_Data');
-        XLSX.writeFile(wb, `Fleet_Merged_${new Date().toISOString().slice(0, 10)}.xlsx`);
+        XLSX.utils.book_append_sheet(wb, ws, 'Filtered_Fleet_Data');
+        XLSX.writeFile(wb, `Fleet_Report_\${new Date().toISOString().slice(0, 10)}.xlsx`);
       };
 
       return (
@@ -412,7 +495,7 @@ html_code = """<!DOCTYPE html>
                       type="button"
                       onClick={() => setActiveTab(item.id)}
                       aria-pressed={active}
-                      className={`relative z-10 w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-[11px] font-bold text-left whitespace-nowrap cursor-pointer transition-all ${
+                      className={`relative z-10 w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-[11px] font-bold text-left whitespace-nowrap cursor-pointer transition-all \${
                         active ? 'sidebar-active' : 'hover:bg-black/5'
                       }`}
                       style={!active ? { color: 'var(--text-main)' } : undefined}
@@ -480,12 +563,12 @@ html_code = """<!DOCTYPE html>
 
             {/* Main Content */}
             <main className="flex-1 p-4 md:p-6 space-y-4">
-              {/* Hero Banner with Upload & Remove Controls */}
+              {/* Hero Banner */}
               <div className="hero-banner rounded-3xl p-5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="text-[10px] font-mono uppercase tracking-wider opacity-80">
-                      Active View: {activeTab} • {records.length} Merged Trips • {batches.length} File(s)
+                      Active View: {activeTab} • {records.length} / {allRecords.length} Trips • {batches.length} File(s)
                     </div>
                     <h1 className="text-xl md:text-2xl font-black">
                       {NAV_ITEMS.find(n => n.id === activeTab)?.label}
@@ -527,7 +610,7 @@ html_code = """<!DOCTYPE html>
                     </button>
 
                     <div className="px-3.5 py-1.5 rounded-full bg-white/15 text-xs font-mono font-bold">
-                      SLA {metrics.sla}%
+                      SLA {metrics.totalPerf}%
                     </div>
                   </div>
                 </div>
@@ -556,28 +639,144 @@ html_code = """<!DOCTYPE html>
                 )}
               </div>
 
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                {[
-                  ['Total Trips', metrics.total, 'var(--num-total)'],
-                  ['Trip Closed', metrics.closed, 'var(--num-closed)'],
-                  ['In-Transit', metrics.inTransit, 'var(--num-transit)'],
-                  ['Delayed', metrics.delayed, 'var(--num-delay)'],
-                ].map(([label, val, col]) => (
-                  <motion.div
-                    key={label}
-                    whileHover={{ y: -4 }}
-                    className="glass-panel rounded-2xl p-4"
+              {/* Global Filter Bar: Month, Client, Status, Controlling Staff, Remarks */}
+              <div className="glass-panel rounded-2xl p-3 flex flex-wrap items-center gap-2.5">
+                <div className="flex flex-col gap-0.5 min-w-[125px] flex-1">
+                  <label className="text-[9px] font-mono font-bold uppercase px-1" style={{ color: 'var(--text-muted)' }}>Month</label>
+                  <select
+                    value={selectedMonth}
+                    onChange={e => setSelectedMonth(e.target.value)}
+                    className="filter-select px-3 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer"
                   >
-                    <div className="text-[11px] font-bold uppercase" style={{ color: 'var(--text-muted)' }}>{label}</div>
-                    <div className="text-2xl font-black font-mono mt-1" style={{ color: col }}>{val}</div>
-                  </motion.div>
-                ))}
+                    <option value="">All Months</option>
+                    {filterOptions.months.map(m => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-0.5 min-w-[135px] flex-1">
+                  <label className="text-[9px] font-mono font-bold uppercase px-1" style={{ color: 'var(--text-muted)' }}>Client</label>
+                  <select
+                    value={selectedClient}
+                    onChange={e => setSelectedClient(e.target.value)}
+                    className="filter-select px-3 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer"
+                  >
+                    <option value="">All Clients</option>
+                    {filterOptions.clients.map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-0.5 min-w-[125px] flex-1">
+                  <label className="text-[9px] font-mono font-bold uppercase px-1" style={{ color: 'var(--text-muted)' }}>Status</label>
+                  <select
+                    value={selectedStatus}
+                    onChange={e => setSelectedStatus(e.target.value)}
+                    className="filter-select px-3 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer"
+                  >
+                    <option value="">All Status</option>
+                    <option value="On Time">On Time</option>
+                    <option value="Delay">Delay</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-0.5 min-w-[155px] flex-1">
+                  <label className="text-[9px] font-mono font-bold uppercase px-1" style={{ color: 'var(--text-muted)' }}>Controlling Staff</label>
+                  <select
+                    value={selectedStaff}
+                    onChange={e => setSelectedStaff(e.target.value)}
+                    className="filter-select px-3 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer"
+                  >
+                    <option value="">All Controlling Staff</option>
+                    {filterOptions.staffs.map(s => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-0.5 min-w-[145px] flex-1">
+                  <label className="text-[9px] font-mono font-bold uppercase px-1" style={{ color: 'var(--text-muted)' }}>Remarks</label>
+                  <select
+                    value={selectedRemarkFilter}
+                    onChange={e => setSelectedRemarkFilter(e.target.value)}
+                    className="filter-select px-3 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer"
+                  >
+                    <option value="">All Remarks</option>
+                    <option value="with">With Remarks</option>
+                    <option value="without">Without Remarks</option>
+                  </select>
+                </div>
+
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="self-end px-3 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-mono font-bold cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                )}
               </div>
 
+              {/* KPI Cards with On-Time, Delay & Performance % */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {/* Total Trips Card */}
+                <motion.div whileHover={{ y: -4 }} className="glass-panel rounded-2xl p-4 flex flex-col justify-between">
+                  <div className="flex items-center justify-between">
+                    <div className="text-[11px] font-bold uppercase" style={{ color: 'var(--text-muted)' }}>Total Trips</div>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-black bg-emerald-100 text-emerald-800">
+                      Perf {metrics.totalPerf}%
+                    </span>
+                  </div>
+                  <div className="text-3xl font-black font-mono mt-1" style={{ color: 'var(--num-total)' }}>{metrics.total}</div>
+                  <div className="flex items-center gap-2 mt-2 pt-2 border-t text-[11px] font-mono font-bold" style={{ borderColor: 'var(--border-sub)' }}>
+                    <span style={{ color: 'var(--num-closed)' }}>On-Time: {metrics.totalOnTime}</span>
+                    <span className="opacity-40">|</span>
+                    <span style={{ color: 'var(--num-delay)' }}>Delay: {metrics.totalDelay}</span>
+                  </div>
+                </motion.div>
+
+                {/* Trip Closed Card */}
+                <motion.div whileHover={{ y: -4 }} className="glass-panel rounded-2xl p-4 flex flex-col justify-between">
+                  <div className="flex items-center justify-between">
+                    <div className="text-[11px] font-bold uppercase" style={{ color: 'var(--text-muted)' }}>Trip Closed</div>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-black bg-emerald-100 text-emerald-800">
+                      Perf {metrics.closedPerf}%
+                    </span>
+                  </div>
+                  <div className="text-3xl font-black font-mono mt-1" style={{ color: 'var(--num-closed)' }}>{metrics.closedTotal}</div>
+                  <div className="flex items-center gap-2 mt-2 pt-2 border-t text-[11px] font-mono font-bold" style={{ borderColor: 'var(--border-sub)' }}>
+                    <span style={{ color: 'var(--num-closed)' }}>On-Time: {metrics.closedOnTime}</span>
+                    <span className="opacity-40">|</span>
+                    <span style={{ color: 'var(--num-delay)' }}>Delay: {metrics.closedDelay}</span>
+                  </div>
+                </motion.div>
+
+                {/* In-Transit Card */}
+                <motion.div whileHover={{ y: -4 }} className="glass-panel rounded-2xl p-4 flex flex-col justify-between">
+                  <div className="text-[11px] font-bold uppercase" style={{ color: 'var(--text-muted)' }}>In-Transit</div>
+                  <div className="text-3xl font-black font-mono mt-1" style={{ color: 'var(--num-transit)' }}>{metrics.inTransit}</div>
+                  <div className="mt-2 pt-2 border-t text-[11px] font-mono font-semibold" style={{ borderColor: 'var(--border-sub)', color: 'var(--text-muted)' }}>
+                    Active on road
+                  </div>
+                </motion.div>
+
+                {/* Delayed Card */}
+                <motion.div whileHover={{ y: -4 }} className="glass-panel rounded-2xl p-4 flex flex-col justify-between">
+                  <div className="flex items-center justify-between">
+                    <div className="text-[11px] font-bold uppercase" style={{ color: 'var(--text-muted)' }}>Delayed</div>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-black bg-rose-100 text-rose-800">
+                      {metrics.delayPct}%
+                    </span>
+                  </div>
+                  <div className="text-3xl font-black font-mono mt-1" style={{ color: 'var(--num-delay)' }}>{metrics.totalDelay}</div>
+                  <div className="mt-2 pt-2 border-t text-[11px] font-mono font-semibold" style={{ borderColor: 'var(--border-sub)', color: 'var(--text-muted)' }}>
+                    Out of {metrics.total} trips
+                  </div>
+                </motion.div>
+              </div>
+
+              {/* Active View Table */}
               <div key={activeTab} className="glass-panel rounded-3xl p-4 overflow-x-auto">
                 {records.length === 0 ? (
                   <div className="text-center py-10 text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
-                    Dataset empty. Upload one or more Excel files to populate reports.
+                    No matching trips found. Try resetting filters or uploading Excel files.
                   </div>
                 ) : (
                   <>
@@ -588,8 +787,9 @@ html_code = """<!DOCTYPE html>
                             <th className="text-left px-3 py-2.5">ROUTE</th>
                             <th className="text-center px-3 py-2.5">TOTAL</th>
                             <th className="text-center px-3 py-2.5">CLOSED</th>
+                            <th className="text-center px-3 py-2.5">ON-TIME</th>
                             <th className="text-center px-3 py-2.5">DELAYED</th>
-                            <th className="text-center px-3 py-2.5">SLA %</th>
+                            <th className="text-center px-3 py-2.5">PERF %</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -598,7 +798,8 @@ html_code = """<!DOCTYPE html>
                               <td className="px-3 py-2.5 font-semibold">{r.name}</td>
                               <td className="px-3 py-2.5 text-center font-mono">{r.total}</td>
                               <td className="px-3 py-2.5 text-center font-mono">{r.closed}</td>
-                              <td className="px-3 py-2.5 text-center font-mono">{r.delayed}</td>
+                              <td className="px-3 py-2.5 text-center font-mono font-bold" style={{ color: 'var(--num-closed)' }}>{r.onTime}</td>
+                              <td className="px-3 py-2.5 text-center font-mono font-bold" style={{ color: 'var(--num-delay)' }}>{r.delayed}</td>
                               <td className="px-3 py-2.5 text-center font-mono font-black">{r.sla}%</td>
                             </tr>
                           ))}
@@ -612,8 +813,9 @@ html_code = """<!DOCTYPE html>
                           <tr>
                             <th className="text-left px-3 py-2.5">CLIENT</th>
                             <th className="text-center px-3 py-2.5">TOTAL</th>
+                            <th className="text-center px-3 py-2.5">ON-TIME</th>
                             <th className="text-center px-3 py-2.5">DELAYED</th>
-                            <th className="text-center px-3 py-2.5">SLA %</th>
+                            <th className="text-center px-3 py-2.5">PERF %</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -621,7 +823,8 @@ html_code = """<!DOCTYPE html>
                             <tr key={c.name}>
                               <td className="px-3 py-2.5 font-bold">{c.name}</td>
                               <td className="px-3 py-2.5 text-center font-mono">{c.total}</td>
-                              <td className="px-3 py-2.5 text-center font-mono">{c.delayed}</td>
+                              <td className="px-3 py-2.5 text-center font-mono font-bold" style={{ color: 'var(--num-closed)' }}>{c.onTime}</td>
+                              <td className="px-3 py-2.5 text-center font-mono font-bold" style={{ color: 'var(--num-delay)' }}>{c.delayed}</td>
                               <td className="px-3 py-2.5 text-center font-mono font-black">{c.sla}%</td>
                             </tr>
                           ))}
@@ -633,10 +836,11 @@ html_code = """<!DOCTYPE html>
                       <table className="w-full grid-table text-xs">
                         <thead>
                           <tr>
-                            <th className="text-left px-3 py-2.5">STAFF</th>
+                            <th className="text-left px-3 py-2.5">CONTROLLING STAFF</th>
                             <th className="text-center px-3 py-2.5">TOTAL</th>
+                            <th className="text-center px-3 py-2.5">ON-TIME</th>
                             <th className="text-center px-3 py-2.5">DELAYED</th>
-                            <th className="text-center px-3 py-2.5">SLA %</th>
+                            <th className="text-center px-3 py-2.5">PERF %</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -644,7 +848,8 @@ html_code = """<!DOCTYPE html>
                             <tr key={s.name}>
                               <td className="px-3 py-2.5 font-bold">{s.name}</td>
                               <td className="px-3 py-2.5 text-center font-mono">{s.total}</td>
-                              <td className="px-3 py-2.5 text-center font-mono">{s.delayed}</td>
+                              <td className="px-3 py-2.5 text-center font-mono font-bold" style={{ color: 'var(--num-closed)' }}>{s.onTime}</td>
+                              <td className="px-3 py-2.5 text-center font-mono font-bold" style={{ color: 'var(--num-delay)' }}>{s.delayed}</td>
                               <td className="px-3 py-2.5 text-center font-mono font-black">{s.sla}%</td>
                             </tr>
                           ))}
@@ -653,50 +858,44 @@ html_code = """<!DOCTYPE html>
                     )}
 
                     {activeTab === 'arrival' && (
-                      <div className="space-y-3">
-                        <div className="flex flex-wrap gap-2">
-                          <select value={selectedClient} onChange={e => setSelectedClient(e.target.value)} className="px-3 py-1.5 rounded-xl border text-xs font-bold">
-                            <option value="">All Clients</option>
-                            {clientStats.map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
-                          </select>
-                          <select value={selectedStaff} onChange={e => setSelectedStaff(e.target.value)} className="px-3 py-1.5 rounded-xl border text-xs font-bold">
-                            <option value="">All Staff</option>
-                            {staffStats.map(s => <option key={s.name} value={s.name}>{s.name}</option>)}
-                          </select>
-                        </div>
-                        <table className="w-full grid-table text-xs">
-                          <thead>
-                            <tr>
-                              <th className="text-left px-3 py-2.5">SOURCE FILE</th>
-                              <th className="text-left px-3 py-2.5">DATE</th>
-                              <th className="text-left px-3 py-2.5">VEHICLE</th>
-                              <th className="text-left px-3 py-2.5">CLIENT</th>
-                              <th className="text-left px-3 py-2.5">ROUTE</th>
+                      <table className="w-full grid-table text-xs">
+                        <thead>
+                          <tr>
+                            <th className="text-left px-3 py-2.5">DATE</th>
+                            <th className="text-left px-3 py-2.5">VEHICLE</th>
+                            <th className="text-left px-3 py-2.5">CLIENT</th>
+                            <th className="text-left px-3 py-2.5">CONTROLLING STAFF</th>
+                            <th className="text-left px-3 py-2.5">ROUTE</th>
+                            <th className="text-left px-3 py-2.5">STATUS</th>
+                            <th className="text-left px-3 py-2.5">REMARKS</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {records.map((r, idx) => (
+                            <tr key={`${r.id}-${idx}`}>
+                              <td className="px-3 py-2.5 font-mono">{r.date}</td>
+                              <td className="px-3 py-2.5 font-mono font-bold">{r.vehicleNo}</td>
+                              <td className="px-3 py-2.5">{sanitizeClient(r.client)}</td>
+                              <td className="px-3 py-2.5">{r.staff}</td>
+                              <td className="px-3 py-2.5">{r.route}</td>
+                              <td className="px-3 py-2.5 font-bold" style={{ color: isDelayed(r) ? 'var(--num-delay)' : 'var(--num-closed)' }}>
+                                {isDelayed(r) ? 'Delay' : 'On Time'}
+                              </td>
+                              <td className="px-3 py-2.5">{r.remarks || '-'}</td>
                             </tr>
-                          </thead>
-                          <tbody>
-                            {records
-                              .filter(r => (!selectedClient || sanitizeClient(r.client) === selectedClient) && (!selectedStaff || r.staff === selectedStaff))
-                              .map((r, idx) => (
-                                <tr key={`${r.id}-${idx}`}>
-                                  <td className="px-3 py-2.5 font-mono text-[10px]">{r._file}</td>
-                                  <td className="px-3 py-2.5 font-mono">{r.date}</td>
-                                  <td className="px-3 py-2.5 font-mono font-bold">{r.vehicleNo}</td>
-                                  <td className="px-3 py-2.5">{sanitizeClient(r.client)}</td>
-                                  <td className="px-3 py-2.5">{r.route}</td>
-                                </tr>
-                              ))}
-                          </tbody>
-                        </table>
-                      </div>
+                          ))}
+                        </tbody>
+                      </table>
                     )}
 
                     {activeTab === 'delay' && (
                       <table className="w-full grid-table text-xs">
                         <thead>
                           <tr>
+                            <th className="text-left px-3 py-2.5">DATE</th>
                             <th className="text-left px-3 py-2.5">VEHICLE</th>
                             <th className="text-left px-3 py-2.5">CLIENT</th>
+                            <th className="text-left px-3 py-2.5">CONTROLLING STAFF</th>
                             <th className="text-left px-3 py-2.5">ROUTE</th>
                             <th className="text-left px-3 py-2.5">REMARK</th>
                           </tr>
@@ -704,10 +903,12 @@ html_code = """<!DOCTYPE html>
                         <tbody>
                           {delayedRows.map((r, idx) => (
                             <tr key={`${r.id}-${idx}`}>
+                              <td className="px-3 py-2.5 font-mono">{r.date}</td>
                               <td className="px-3 py-2.5 font-mono font-bold">{r.vehicleNo}</td>
                               <td className="px-3 py-2.5">{sanitizeClient(r.client)}</td>
+                              <td className="px-3 py-2.5">{r.staff}</td>
                               <td className="px-3 py-2.5">{r.route}</td>
-                              <td className="px-3 py-2.5 font-semibold" style={{ color: 'var(--num-delay)' }}>{r.remarks}</td>
+                              <td className="px-3 py-2.5 font-semibold" style={{ color: 'var(--num-delay)' }}>{r.remarks || 'Delayed'}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -722,49 +923,4 @@ html_code = """<!DOCTYPE html>
                               key={cat}
                               type="button"
                               onClick={() => setAiCategory(cat)}
-                              className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${aiCategory === cat ? 'sidebar-active' : 'border'}`}
-                            >
-                              {cat}
-                            </button>
-                          ))}
-                        </div>
-                        <table className="w-full grid-table text-xs">
-                          <thead>
-                            <tr>
-                              <th className="text-left px-3 py-2.5">VEHICLE</th>
-                              <th className="text-left px-3 py-2.5">REMARK</th>
-                              <th className="text-left px-3 py-2.5">RECOMMENDED ACTION</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {delayedRows
-                              .filter(r => aiCategory === 'ALL' || r.remarks.toLowerCase().includes(aiCategory.toLowerCase().split(' ')[0]))
-                              .map((r, idx) => (
-                                <tr key={`${r.id}-${idx}`}>
-                                  <td className="px-3 py-2.5 font-mono font-bold">{r.vehicleNo}</td>
-                                  <td className="px-3 py-2.5">{r.remarks}</td>
-                                  <td className="px-3 py-2.5" style={{ color: 'var(--accent)' }}>Escalate with controlling staff & verify GPS log</td>
-                                </tr>
-                              ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            </main>
-          </div>
-        </MotionConfig>
-      );
-    }
-
-    ReactDOM.createRoot(document.getElementById('root')).render(
-      <ErrorBoundary><App /></ErrorBoundary>
-    );
-  </script>
-</body>
-</html>
-"""
-
-components.html(html_code, height=920, scrolling=True)
+                              className={`px-
