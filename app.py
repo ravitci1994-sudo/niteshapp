@@ -237,7 +237,7 @@ html_code = r"""<!DOCTYPE html>
       const [store, setStore] = useState(loadInitialBatches);
       const [activeTab, setActiveTab] = useState('overall');
 
-      // Global Filters
+      // Filters (Used on non-overall tabs)
       const [selectedMonth, setSelectedMonth] = useState('');
       const [selectedClient, setSelectedClient] = useState('');
       const [selectedStatus, setSelectedStatus] = useState('');
@@ -245,7 +245,6 @@ html_code = r"""<!DOCTYPE html>
       const [selectedRemarkFilter, setSelectedRemarkFilter] = useState('');
 
       const [aiCategory, setAiCategory] = useState('ALL');
-      const [uploadStatus, setUploadStatus] = useState('');
 
       useEffect(() => {
         try {
@@ -296,7 +295,9 @@ html_code = r"""<!DOCTYPE html>
         return { months, clients, staffs };
       }, [allRecords]);
 
+      // On Overall tab, show full data without filter bar; on other tabs apply filters
       const records = useMemo(() => {
+        if (activeTab === 'overall') return allRecords;
         return allRecords.filter(r => {
           if (selectedMonth && r._month !== selectedMonth) return false;
           if (selectedClient && sanitizeClient(r.client) !== selectedClient) return false;
@@ -307,7 +308,7 @@ html_code = r"""<!DOCTYPE html>
           if (selectedRemarkFilter === 'without' && hasRemark(r)) return false;
           return true;
         });
-      }, [allRecords, selectedMonth, selectedClient, selectedStaff, selectedStatus, selectedRemarkFilter]);
+      }, [activeTab, allRecords, selectedMonth, selectedClient, selectedStaff, selectedStatus, selectedRemarkFilter]);
 
       const hasActiveFilters = Boolean(selectedMonth || selectedClient || selectedStatus || selectedStaff || selectedRemarkFilter);
 
@@ -361,28 +362,13 @@ html_code = r"""<!DOCTYPE html>
       const routeStats = useMemo(() => groupBy(r => r.route), [records]);
       const delayedRows = useMemo(() => records.filter(isDelayed), [records]);
 
-      // Trend by Date (last 8 dates)
-      const trendData = useMemo(() => {
-        const map = {};
-        records.forEach(r => {
-          const k = r.date || 'Unknown';
-          if (!map[k]) map[k] = { label: k.slice(5), full: k, total: 0, onTime: 0, delayed: 0 };
-          map[k].total += 1;
-          if (isDelayed(r)) map[k].delayed += 1;
-          else map[k].onTime += 1;
-        });
-        return Object.values(map).sort((a, b) => a.full.localeCompare(b.full)).slice(-8);
-      }, [records]);
-
-      const maxTrend = Math.max(1, ...trendData.map(d => d.total));
+      const maxClientTrips = Math.max(1, ...clientStats.slice(0, 8).map(c => c.total));
 
       const handleExcelUpload = async (e) => {
         const files = Array.from(e.target.files || []);
         if (!files.length) return;
 
         const newBatches = [];
-        let addedRows = 0;
-
         for (let f = 0; f < files.length; f++) {
           const file = files[f];
           const parsedRows = [];
@@ -429,7 +415,6 @@ html_code = r"""<!DOCTYPE html>
           }
 
           if (parsedRows.length) {
-            addedRows += parsedRows.length;
             newBatches.push({
               id: `${file.name}-${file.size}-${Date.now()}-${f}`,
               fileName: file.name,
@@ -448,9 +433,6 @@ html_code = r"""<!DOCTYPE html>
               demoDismissed: true,
             };
           });
-          setUploadStatus(`Merged ${newBatches.length} file(s) (+${addedRows} rows). Saved until removed.`);
-        } else {
-          setUploadStatus('No valid trip rows detected in selected file(s).');
         }
         e.target.value = '';
       };
@@ -467,28 +449,24 @@ html_code = r"""<!DOCTYPE html>
 
       const clearAllData = () => {
         setStore({ batches: [], demoDismissed: true });
-        setUploadStatus('All uploaded datasets removed.');
       };
 
       const restoreDemoData = () => {
         setStore({ batches: [DEMO_BATCH], demoDismissed: false });
-        setUploadStatus('Demo dataset restored.');
       };
 
       const exportMergedExcel = () => {
         if (!records.length) return;
         const ws = XLSX.utils.json_to_sheet(records.map(({ _batchId, _month, ...rest }) => rest));
         const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, 'Filtered_Fleet_Data');
+        XLSX.utils.book_append_sheet(wb, ws, 'Fleet_Data');
         XLSX.writeFile(wb, `FleetPro_Report_${new Date().toISOString().slice(0, 10)}.xlsx`);
       };
 
-      // Donut Chart math
       const donutRadius = 42;
       const donutCirc = 2 * Math.PI * donutRadius;
       const onTimeRatio = metrics.total ? metrics.totalOnTime / metrics.total : 1;
       const delayRatio = metrics.total ? metrics.totalDelay / metrics.total : 0;
-      const transitRatio = metrics.total ? metrics.inTransit / metrics.total : 0;
 
       const topDelayedRoute = routeStats.slice().sort((a, b) => b.delayed - a.delayed)[0];
       const topClient = clientStats[0];
@@ -575,119 +553,91 @@ html_code = r"""<!DOCTYPE html>
 
             {/* Main Content */}
             <main className="flex-1 p-4 md:p-6 space-y-4">
-              {/* Top Header */}
-              <div className="neon-card rounded-2xl p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h1 className="text-xl md:text-2xl font-black text-white tracking-tight">
-                      Fleet Operation Dashboard
-                    </h1>
-                    <div className="text-[11px] font-mono text-cyan-300/90">
-                      Real-Time Performance • {records.length} / {allRecords.length} Trips • {batches.length} File(s)
-                    </div>
-                    {uploadStatus && (
-                      <div className="text-[11px] font-mono text-emerald-400 mt-1">{uploadStatus}</div>
-                    )}
-                  </div>
+              {/* Clean Top Header (No subtitle, no active files row) */}
+              <div className="neon-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-xl md:text-2xl font-black text-white tracking-tight">
+                  Fleet Operation Dashboard
+                </h1>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:opacity-95 text-white text-xs font-bold cursor-pointer shadow-lg shadow-emerald-500/25">
-                      + Upload Excel (1 or Multiple)
-                      <input type="file" accept=".xlsx,.xls,.csv" multiple onChange={handleExcelUpload} className="hidden" />
-                    </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:opacity-95 text-white text-xs font-bold cursor-pointer shadow-lg shadow-emerald-500/25">
+                    + Upload Excel (1 or Multiple)
+                    <input type="file" accept=".xlsx,.xls,.csv" multiple onChange={handleExcelUpload} className="hidden" />
+                  </label>
 
-                    {batches.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={clearAllData}
-                        className="px-3.5 py-2 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer"
-                      >
-                        Remove All
-                      </button>
-                    )}
-
+                  {batches.length > 0 && (
                     <button
                       type="button"
-                      onClick={exportMergedExcel}
-                      disabled={!records.length}
-                      className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-xs font-bold cursor-pointer shadow-lg shadow-blue-600/25"
+                      onClick={clearAllData}
+                      className="px-3.5 py-2 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer"
                     >
-                      Export .xlsx
+                      Remove All
                     </button>
-                  </div>
-                </div>
+                  )}
 
-                {/* Loaded File Chips */}
-                {batches.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800">
-                    <span className="text-[10px] font-mono uppercase text-slate-400">Active Files:</span>
-                    {batches.map((b) => (
-                      <div key={b.id} className="flex items-center gap-2 px-2.5 py-1 rounded-full bg-slate-800/90 border border-cyan-500/30 text-[11px] font-mono text-cyan-100">
-                        <span className="truncate max-w-[180px] font-bold">{b.fileName}</span>
-                        <span className="text-slate-400">({b.records.length})</span>
-                        <button
-                          type="button"
-                          onClick={() => removeBatch(b.id)}
-                          className="ml-0.5 px-1.5 rounded-full bg-rose-500/80 hover:bg-rose-500 text-white font-black cursor-pointer"
-                        >
-                          ×
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* 5 Global Filters Bar */}
-              <div className="neon-card rounded-2xl p-3 flex flex-wrap items-center gap-2.5">
-                <div className="flex flex-col gap-1 min-w-[125px] flex-1">
-                  <label className="text-[10px] font-mono font-bold uppercase text-cyan-400 px-1">Month</label>
-                  <select value={selectedMonth} onChange={e => setSelectedMonth(e.target.value)} className="dark-select px-3 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer">
-                    <option value="">All Months</option>
-                    {filterOptions.months.map(m => <option key={m} value={m}>{m}</option>)}
-                  </select>
-                </div>
-
-                <div className="flex flex-col gap-1 min-w-[135px] flex-1">
-                  <label className="text-[10px] font-mono font-bold uppercase text-cyan-400 px-1">Client</label>
-                  <select value={selectedClient} onChange={e => setSelectedClient(e.target.value)} className="dark-select px-3 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer">
-                    <option value="">All Clients</option>
-                    {filterOptions.clients.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </div>
-
-                <div className="flex flex-col gap-1 min-w-[125px] flex-1">
-                  <label className="text-[10px] font-mono font-bold uppercase text-cyan-400 px-1">Status</label>
-                  <select value={selectedStatus} onChange={e => setSelectedStatus(e.target.value)} className="dark-select px-3 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer">
-                    <option value="">All Status</option>
-                    <option value="On Time">On Time</option>
-                    <option value="Delay">Delay</option>
-                  </select>
-                </div>
-
-                <div className="flex flex-col gap-1 min-w-[155px] flex-1">
-                  <label className="text-[10px] font-mono font-bold uppercase text-cyan-400 px-1">Controlling Staff</label>
-                  <select value={selectedStaff} onChange={e => setSelectedStaff(e.target.value)} className="dark-select px-3 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer">
-                    <option value="">All Controlling Staff</option>
-                    {filterOptions.staffs.map(s => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                </div>
-
-                <div className="flex flex-col gap-1 min-w-[145px] flex-1">
-                  <label className="text-[10px] font-mono font-bold uppercase text-cyan-400 px-1">Remarks</label>
-                  <select value={selectedRemarkFilter} onChange={e => setSelectedRemarkFilter(e.target.value)} className="dark-select px-3 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer">
-                    <option value="">All Remarks</option>
-                    <option value="with">With Remarks</option>
-                    <option value="without">Without Remarks</option>
-                  </select>
-                </div>
-
-                {hasActiveFilters && (
-                  <button type="button" onClick={resetFilters} className="self-end px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-mono font-bold cursor-pointer">
-                    Reset
+                  <button
+                    type="button"
+                    onClick={exportMergedExcel}
+                    disabled={!records.length}
+                    className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-xs font-bold cursor-pointer shadow-lg shadow-blue-600/25"
+                  >
+                    Export .xlsx
                   </button>
-                )}
+                </div>
               </div>
+
+              {/* Filter Bar: Hidden on Over All Performance, shown on other tabs */}
+              {activeTab !== 'overall' && (
+                <div className="neon-card rounded-2xl p-3 flex flex-wrap items-center gap-2.5">
+                  <div className="flex flex-col gap-1 min-w-[125px] flex-1">
+                    <label className="text-[10px] font-mono font-bold uppercase text-cyan-400 px-1">Month</label>
+                    <select value={selectedMonth} onChange={e => setSelectedMonth(e.target.value)} className="dark-select px-3 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer">
+                      <option value="">All Months</option>
+                      {filterOptions.months.map(m => <option key={m} value={m}>{m}</option>)}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1 min-w-[135px] flex-1">
+                    <label className="text-[10px] font-mono font-bold uppercase text-cyan-400 px-1">Client</label>
+                    <select value={selectedClient} onChange={e => setSelectedClient(e.target.value)} className="dark-select px-3 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer">
+                      <option value="">All Clients</option>
+                      {filterOptions.clients.map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1 min-w-[125px] flex-1">
+                    <label className="text-[10px] font-mono font-bold uppercase text-cyan-400 px-1">Status</label>
+                    <select value={selectedStatus} onChange={e => setSelectedStatus(e.target.value)} className="dark-select px-3 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer">
+                      <option value="">All Status</option>
+                      <option value="On Time">On Time</option>
+                      <option value="Delay">Delay</option>
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1 min-w-[155px] flex-1">
+                    <label className="text-[10px] font-mono font-bold uppercase text-cyan-400 px-1">Controlling Staff</label>
+                    <select value={selectedStaff} onChange={e => setSelectedStaff(e.target.value)} className="dark-select px-3 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer">
+                      <option value="">All Controlling Staff</option>
+                      {filterOptions.staffs.map(s => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col gap-1 min-w-[145px] flex-1">
+                    <label className="text-[10px] font-mono font-bold uppercase text-cyan-400 px-1">Remarks</label>
+                    <select value={selectedRemarkFilter} onChange={e => setSelectedRemarkFilter(e.target.value)} className="dark-select px-3 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer">
+                      <option value="">All Remarks</option>
+                      <option value="with">With Remarks</option>
+                      <option value="without">Without Remarks</option>
+                    </select>
+                  </div>
+
+                  {hasActiveFilters && (
+                    <button type="button" onClick={resetFilters} className="self-end px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-mono font-bold cursor-pointer">
+                      Reset
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* Vibrant Gradient KPI Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -735,7 +685,7 @@ html_code = r"""<!DOCTYPE html>
                   </div>
                   <div className="text-3xl font-black font-mono my-1">{metrics.totalDelay}</div>
                   <div className="pt-2 border-t border-white/20 text-[11px] font-mono font-semibold opacity-90">
-                    Out of {metrics.total} filtered trips
+                    Out of {metrics.total} trips
                   </div>
                 </motion.div>
               </div>
@@ -743,34 +693,37 @@ html_code = r"""<!DOCTYPE html>
               {/* FleetPro Visual Analytics Grid (Shown on Overall Tab) */}
               {activeTab === 'overall' && records.length > 0 && (
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                  {/* Performance Trend Bar Chart */}
+                  {/* Only Client Performance Chart (Replaced Date Trend) */}
                   <div className="neon-card rounded-2xl p-4 lg:col-span-2 flex flex-col justify-between">
                     <div className="flex items-center justify-between mb-3">
-                      <div className="font-extrabold text-sm text-white">Performance Trend (By Date)</div>
+                      <div className="font-extrabold text-sm text-white">Client Performance</div>
                       <div className="flex items-center gap-3 text-[10px] font-mono">
                         <span className="flex items-center gap-1 text-cyan-300"><span className="w-2 h-2 rounded-full bg-cyan-400"></span>On-Time</span>
                         <span className="flex items-center gap-1 text-fuchsia-300"><span className="w-2 h-2 rounded-full bg-fuchsia-500"></span>Delayed</span>
                       </div>
                     </div>
-                    <div className="flex items-end justify-between gap-2 h-36 pt-4 px-2">
-                      {trendData.map((d) => {
-                        const onH = Math.max(6, Math.round((d.onTime / maxTrend) * 100));
-                        const delH = Math.max(d.delayed ? 6 : 0, Math.round((d.delayed / maxTrend) * 100));
+                    <div className="flex items-end justify-between gap-3 h-40 pt-4 px-2 overflow-x-auto">
+                      {clientStats.slice(0, 8).map((c) => {
+                        const onH = Math.max(c.onTime ? 8 : 0, Math.round((c.onTime / maxClientTrips) * 100));
+                        const delH = Math.max(c.delayed ? 8 : 0, Math.round((c.delayed / maxClientTrips) * 100));
                         return (
-                          <div key={d.full} className="flex-1 flex flex-col items-center gap-1.5">
-                            <div className="w-full flex items-end justify-center gap-1 h-24">
+                          <div key={c.name} className="flex-1 min-w-[64px] flex flex-col items-center gap-1.5">
+                            <div className="text-[10px] font-mono font-black text-emerald-400">{c.sla}%</div>
+                            <div className="w-full flex items-end justify-center gap-1.5 h-24">
                               <div
-                                title={`On-Time: ${d.onTime}`}
-                                className="w-3.5 rounded-t-md bg-gradient-to-t from-blue-600 to-cyan-400 shadow-lg shadow-cyan-500/30"
+                                title={`${c.name} On-Time: ${c.onTime}`}
+                                className="w-4 rounded-t-md bg-gradient-to-t from-blue-600 to-cyan-400 shadow-lg shadow-cyan-500/30"
                                 style={{ height: `${onH}%` }}
                               />
                               <div
-                                title={`Delayed: ${d.delayed}`}
-                                className="w-3.5 rounded-t-md bg-gradient-to-t from-purple-700 to-fuchsia-500 shadow-lg shadow-fuchsia-500/30"
+                                title={`${c.name} Delayed: ${c.delayed}`}
+                                className="w-4 rounded-t-md bg-gradient-to-t from-purple-700 to-fuchsia-500 shadow-lg shadow-fuchsia-500/30"
                                 style={{ height: `${delH}%` }}
                               />
                             </div>
-                            <div className="text-[10px] font-mono text-slate-400">{d.label}</div>
+                            <div className="text-[10px] font-bold text-slate-200 truncate max-w-[85px]" title={c.name}>
+                              {c.name}
+                            </div>
                           </div>
                         );
                       })}
@@ -793,7 +746,7 @@ html_code = r"""<!DOCTYPE html>
                       <div className="text-[11px] text-slate-300 mt-0.5">
                         {topDelayedRoute && topDelayedRoute.delayed > 0
                           ? `Highest delays on ${topDelayedRoute.name} (${topDelayedRoute.delayed} delayed).`
-                          : 'Zero route bottlenecks detected in current filter.'}
+                          : 'Zero route bottlenecks detected.'}
                       </div>
                     </div>
                     <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/30">
@@ -801,24 +754,6 @@ html_code = r"""<!DOCTYPE html>
                       <div className="text-[11px] text-slate-300 mt-0.5">
                         {topClient ? `${topClient.name}: ${topClient.total} trips (${topClient.sla}% SLA).` : 'Upload Excel to see client insights.'}
                       </div>
-                    </div>
-                  </div>
-
-                  {/* Client Performance Bars */}
-                  <div className="neon-card rounded-2xl p-4 space-y-2.5">
-                    <div className="font-extrabold text-sm text-white">Client Performance</div>
-                    <div className="space-y-2.5">
-                      {clientStats.slice(0, 5).map(c => (
-                        <div key={c.name} className="space-y-1">
-                          <div className="flex justify-between text-[11px] font-bold">
-                            <span className="text-slate-200 truncate">{c.name}</span>
-                            <span className="font-mono text-cyan-300">{c.sla}%</span>
-                          </div>
-                          <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
-                            <div className="h-full rounded-full bg-gradient-to-r from-blue-500 via-cyan-400 to-purple-500" style={{ width: `${c.sla}%` }} />
-                          </div>
-                        </div>
-                      ))}
                     </div>
                   </div>
 
@@ -860,14 +795,14 @@ html_code = r"""<!DOCTYPE html>
                   </div>
 
                   {/* Route Efficiency */}
-                  <div className="neon-card rounded-2xl p-4 space-y-2.5">
+                  <div className="neon-card rounded-2xl p-4 lg:col-span-2 space-y-2.5">
                     <div className="font-extrabold text-sm text-white">Route Efficiency</div>
                     <div className="space-y-2.5">
                       {routeStats.slice(0, 5).map(r => (
                         <div key={r.name} className="space-y-1">
                           <div className="flex justify-between text-[11px] font-bold gap-2">
                             <span className="text-slate-200 truncate">{r.name}</span>
-                            <span className="font-mono text-emerald-400 shrink-0">{r.sla}%</span>
+                            <span className="font-mono text-emerald-400 shrink-0">{r.sla}% ({r.onTime}/{r.total})</span>
                           </div>
                           <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
                             <div className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400" style={{ width: `${r.sla}%` }} />
