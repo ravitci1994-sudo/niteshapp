@@ -1,1020 +1,1011 @@
-import streamlit as st
-import streamlit.components.v1 as components
-
-st.set_page_config(
-    page_title="FleetPro Operations Dashboard",
-    layout="wide",
-    initial_sidebar_state="collapsed"
-)
-
-st.markdown("""
-<style>
-    #MainMenu {visibility: hidden;}
-    footer {visibility: hidden;}
-    header {visibility: hidden;}
-    .block-container {
-        padding: 0rem !important;
-        max-width: 100% !important;
-    }
-</style>
-""", unsafe_allow_html=True)
-
-html_code = r"""<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FleetPro Operations Dashboard</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0d162b">
+<title>Fleet Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{
+  --nav:rgba(13,22,43,0.82);
+  --blue:#2563eb;
+  --cyan:#06b6d4;
+  --ink:#17233b;
+  --muted:#5c6c84;
+  --line:rgba(255,255,255,0.72);
+  --glass:rgba(255,255,255,0.65);
+  --glass-strong:rgba(255,255,255,0.84);
+  --shadow:0 10px 28px -12px rgba(23,35,59,0.16), inset 0 1px 0 rgba(255,255,255,0.9);
+  --red:#c43e35;
+  --green:#0f7651;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;width:100%;overflow-x:hidden}
+body{
+  font-family:Inter,Segoe UI,Arial,sans-serif;
+  color:var(--ink);
+  min-height:100vh;
+  background:
+    radial-gradient(circle at 12% 14%, rgba(96,165,250,0.34), transparent 38%),
+    radial-gradient(circle at 86% 18%, rgba(167,139,250,0.28), transparent 40%),
+    radial-gradient(circle at 72% 88%, rgba(45,212,191,0.26), transparent 42%),
+    linear-gradient(135deg, #e8f0fe 0%, #f1f5fb 48%, #e6eef9 100%);
+  background-attachment:fixed;
+}
+.layout{display:flex;min-height:100vh;width:100%}
 
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
-  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
-  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-  <script src="https://unpkg.com/framer-motion@10.16.4/dist/framer-motion.js"></script>
+/* Frosted Glass Sidebar */
+.sidebar{
+  width:242px;
+  background:var(--nav);
+  backdrop-filter:blur(22px) saturate(160%);
+  -webkit-backdrop-filter:blur(22px) saturate(160%);
+  border-right:1px solid rgba(255,255,255,0.14);
+  box-shadow:8px 0 32px rgba(10,18,36,0.22);
+  color:#fff;
+  padding:24px 16px;
+  flex-shrink:0;
+  position:sticky;
+  top:0;
+  height:100vh;
+  overflow-y:auto;
+  z-index:20;
+}
+.brand{
+  font-size:20px;
+  font-weight:800;
+  margin:4px 10px 24px;
+  letter-spacing:0.3px;
+  white-space:nowrap;
+}
+.nav-list{display:flex;flex-direction:column;gap:4px}
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet">
+/* Animated Sidebar Navigation Buttons */
+.navitem{
+  position:relative;
+  overflow:hidden;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:12px 14px;
+  border-radius:12px;
+  color:#cbd5e1;
+  font-size:13px;
+  font-weight:600;
+  margin:2px 0;
+  cursor:pointer;
+  touch-action:manipulation;
+  border:1px solid transparent;
+  transition:
+    transform 0.24s cubic-bezier(0.22,1,0.36,1),
+    background 0.25s ease,
+    color 0.22s ease,
+    box-shadow 0.28s ease,
+    border-color 0.25s ease;
+  user-select:none;
+}
+.navitem::before{
+  content:"";
+  position:absolute;
+  left:0;
+  top:50%;
+  width:4px;
+  height:0;
+  border-radius:0 6px 6px 0;
+  background:linear-gradient(180deg, #38bdf8, #818cf8);
+  transform:translateY(-50%);
+  transition:height 0.28s cubic-bezier(0.22,1,0.36,1);
+}
+.navitem .ico{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:20px;
+  font-size:14px;
+  flex-shrink:0;
+  transition:transform 0.28s cubic-bezier(0.22,1,0.36,1), color 0.25s ease;
+}
+.navitem:hover{
+  background:rgba(255,255,255,0.1);
+  border-color:rgba(255,255,255,0.14);
+  color:#fff;
+  transform:translateX(5px);
+}
+.navitem:hover .ico{transform:scale(1.18) rotate(-4deg);color:#60a5fa}
+.navitem:active{transform:translateX(3px) scale(0.96)}
+.navitem.active{
+  background:linear-gradient(135deg, rgba(37,99,235,0.88), rgba(6,182,212,0.72));
+  border-color:rgba(255,255,255,0.32);
+  color:#fff;
+  transform:translateX(6px);
+  box-shadow:0 10px 24px -8px rgba(37,99,235,0.68), inset 0 1px 0 rgba(255,255,255,0.35);
+}
+.navitem.active::before{height:62%}
+.navitem.active .ico{transform:scale(1.15);color:#fff}
 
-  <style>
-    :root {
-      --bg-deep: #060B19;
-      --bg-card: rgba(14, 22, 46, 0.78);
-      --bg-sidebar: rgba(9, 15, 34, 0.92);
-      --border-neon: rgba(56, 189, 248, 0.22);
-      --border-sub: rgba(148, 163, 184, 0.14);
-      --text-main: #F1F5F9;
-      --text-muted: #94A3B8;
-    }
+.nav-ripple{
+  position:absolute;
+  border-radius:50%;
+  background:rgba(255,255,255,0.42);
+  transform:scale(0);
+  animation:rippleAnim 0.55s cubic-bezier(0.22,1,0.36,1) forwards;
+  pointer-events:none;
+}
+@keyframes rippleAnim{to{transform:scale(4);opacity:0}}
 
-    body {
-      background-color: var(--bg-deep);
-      background-image:
-        radial-gradient(circle at 12% 10%, rgba(37, 99, 235, 0.22), transparent 40%),
-        radial-gradient(circle at 88% 15%, rgba(168, 85, 247, 0.18), transparent 42%),
-        radial-gradient(circle at 50% 95%, rgba(16, 185, 129, 0.12), transparent 45%);
-      background-attachment: fixed;
-      color: var(--text-main);
-      font-family: 'Plus Jakarta Sans', sans-serif;
-      min-height: 100vh;
-      overflow-x: hidden;
-      margin: 0;
-    }
+@keyframes panelReveal{
+  0%{opacity:0;transform:translateY(12px) scale(0.992)}
+  100%{opacity:1;transform:translateY(0) scale(1)}
+}
+.page-animate{animation:panelReveal 0.36s cubic-bezier(0.22,1,0.36,1)}
 
-    .neon-card {
-      background: var(--bg-card);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border: 1px solid var(--border-neon);
-      box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    }
+.main{flex:1;min-width:0;padding:24px 28px}
+.top{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:14px;
+  flex-wrap:wrap;
+  margin-bottom:20px;
+}
+h1{font-size:24px;margin:0;letter-spacing:-0.3px}
+.status-msg{
+  font-size:11.5px;
+  color:var(--green);
+  font-weight:600;
+  margin-top:4px;
+  min-height:15px;
+  line-height:1.35;
+}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 
-    .neon-sidebar {
-      background: var(--bg-sidebar);
-      border-right: 1px solid var(--border-neon);
-      box-shadow: 8px 0 30px rgba(0, 0, 0, 0.5);
-    }
+.btn{
+  border:1px solid rgba(255,255,255,0.5);
+  border-radius:10px;
+  padding:10px 16px;
+  font-weight:700;
+  font-size:12px;
+  cursor:pointer;
+  touch-action:manipulation;
+  white-space:nowrap;
+  transition:transform 0.2s ease, box-shadow 0.2s ease;
+}
+.btn:hover{transform:translateY(-2px);box-shadow:0 8px 18px -8px rgba(37,99,235,0.4)}
+.btn:active{transform:scale(0.97)}
+.primary{background:linear-gradient(135deg,#2563eb,#0284c7);color:#fff;border-color:rgba(255,255,255,0.28)}
+.danger{background:rgba(255,235,238,0.88);color:#b4232b;border-color:rgba(229,72,77,0.28)}
 
-    .nav-active {
-      background: linear-gradient(90deg, #2563EB 0%, #06B6D4 100%);
-      color: #FFFFFF;
-      box-shadow: 0 0 20px rgba(37, 99, 235, 0.55);
-    }
+/* Glass Table Cards */
+.card{
+  background:var(--glass);
+  backdrop-filter:blur(18px) saturate(160%);
+  -webkit-backdrop-filter:blur(18px) saturate(160%);
+  border:1px solid var(--line);
+  box-shadow:var(--shadow);
+  border-radius:16px;
+  padding:16px 18px;
+  min-width:0;
+  transition:transform 0.22s ease, box-shadow 0.22s ease;
+}
+.card:hover{
+  transform:translateY(-2px);
+  box-shadow:0 16px 30px -14px rgba(37,99,235,0.2), inset 0 1px 0 rgba(255,255,255,0.95);
+}
 
-    .kpi-blue { background: linear-gradient(135deg, #1D4ED8 0%, #0284C7 100%); box-shadow: 0 10px 25px -8px rgba(2, 132, 199, 0.55); }
-    .kpi-green { background: linear-gradient(135deg, #059669 0%, #10B981 100%); box-shadow: 0 10px 25px -8px rgba(16, 185, 129, 0.5); }
-    .kpi-amber { background: linear-gradient(135deg, #D97706 0%, #EA580C 100%); box-shadow: 0 10px 25px -8px rgba(234, 88, 12, 0.5); }
-    .kpi-purple { background: linear-gradient(135deg, #7E22CE 0%, #DB2777 100%); box-shadow: 0 10px 25px -8px rgba(219, 39, 119, 0.5); }
+.grid2{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:16px;
+  margin-bottom:16px;
+}
+.section-title{
+  font-size:13.5px;
+  font-weight:800;
+  margin:0 0 12px;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px;
+  color:var(--ink);
+}
+.badge-count{
+  font-size:11px;
+  font-weight:600;
+  color:var(--muted);
+  white-space:nowrap;
+}
 
-    .dark-select {
-      background: rgba(15, 23, 42, 0.9);
-      border: 1px solid rgba(56, 189, 248, 0.28);
-      color: #F8FAFC;
-    }
-    .dark-select option {
-      background: #0F172A;
-      color: #F8FAFC;
-    }
+.tablewrap{
+  overflow-x:auto;
+  overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
+  max-height:310px;
+  border-radius:10px;
+  border:1px solid rgba(203,213,225,0.55);
+  background:rgba(255,255,255,0.58);
+}
+.tablewrap.tall{max-height:560px}
 
-    .dark-table {
-      border-collapse: separate;
-      border-spacing: 0;
-      width: 100%;
-    }
-    .dark-table th {
-      background: rgba(30, 41, 59, 0.85);
-      color: #38BDF8;
-      font-weight: 800;
-      font-size: 0.68rem;
-      letter-spacing: 0.06em;
-      border-bottom: 1px solid var(--border-neon);
-    }
-    .dark-table td {
-      border-bottom: 1px solid var(--border-sub);
-      color: #E2E8F0;
-    }
-    .dark-table tbody tr:hover {
-      background: rgba(56, 189, 248, 0.08);
-    }
+table{
+  width:100%;
+  border-collapse:collapse;
+  font-size:12px;
+  white-space:nowrap;
+}
+th{
+  text-align:left;
+  color:#334155;
+  background:rgba(226,232,240,0.9);
+  font-size:11px;
+  font-weight:800;
+  letter-spacing:0.25px;
+  position:sticky;
+  top:0;
+  z-index:2;
+}
+td,th{
+  padding:9px 11px;
+  border-bottom:1px solid rgba(203,213,225,0.55);
+}
+td{color:#1e293b}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover{background:rgba(37,99,235,0.06)}
 
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: #090F22; }
-    ::-webkit-scrollbar-thumb { background: #1E3A8A; border-radius: 99px; }
-  </style>
+td.col-name, th.col-name{
+  white-space:normal;
+  word-break:break-word;
+  overflow-wrap:anywhere;
+  line-height:1.28;
+  min-width:115px;
+  max-width:210px;
+}
+
+.num{text-align:center;font-variant-numeric:tabular-nums}
+.c-ok{color:var(--green);font-weight:700}
+.c-late{color:var(--red);font-weight:700}
+.c-blue{color:var(--blue);font-weight:800}
+
+.pill{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  padding:3px 8px;
+  border-radius:20px;
+  font-weight:800;
+  font-size:10.5px;
+  white-space:nowrap;
+}
+.ok{background:rgba(21,154,104,0.14);color:var(--green)}
+.late{background:rgba(229,72,77,0.14);color:var(--red)}
+.empty-cell{text-align:center;color:#64748b;padding:18px 10px;font-size:12px}
+.hidden{display:none!important}
+
+/* Tablet Layout */
+@media(max-width:1080px){
+  .grid2{grid-template-columns:1fr}
+}
+@media(max-width:900px){
+  .sidebar{width:206px;padding:20px 12px}
+  .main{padding:18px 16px}
+}
+
+/* Mobile / Phone Layout */
+@media(max-width:680px){
+  body{background-attachment:scroll}
+  .layout{flex-direction:column}
+  .sidebar{
+    width:100%;
+    height:auto;
+    position:sticky;
+    top:0;
+    padding:12px 12px 10px;
+    border-right:none;
+    border-bottom:1px solid rgba(255,255,255,0.14);
+    box-shadow:0 8px 24px -10px rgba(10,18,36,0.45);
+    overflow:visible;
+  }
+  .brand{
+    font-size:18px;
+    margin:0 4px 10px;
+  }
+  .nav-list{
+    flex-direction:row;
+    overflow-x:auto;
+    overflow-y:hidden;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:none;
+    gap:7px;
+    padding-bottom:2px;
+  }
+  .nav-list::-webkit-scrollbar{display:none}
+  .navitem{
+    flex:0 0 auto;
+    white-space:nowrap;
+    margin:0;
+    padding:8px 12px;
+    border-radius:10px;
+    font-size:12px;
+    gap:6px;
+    background:rgba(255,255,255,0.06);
+    border-color:rgba(255,255,255,0.1);
+  }
+  .navitem::before{display:none}
+  .navitem:hover,.navitem.active{transform:none}
+  .navitem:active{transform:scale(0.96)}
+  .navitem .ico{width:auto;font-size:13px}
+
+  .main{padding:14px 11px 26px}
+  .top{
+    flex-direction:column;
+    align-items:stretch;
+    gap:10px;
+    margin-bottom:14px;
+  }
+  h1{font-size:20px}
+  .status-msg{font-size:11px;margin-top:2px}
+  .actions{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:8px;
+    width:100%;
+  }
+  .btn{
+    width:100%;
+    padding:10px 10px;
+    font-size:12px;
+    text-align:center;
+  }
+
+  .grid2{gap:12px;margin-bottom:12px}
+  .card{
+    padding:13px 12px;
+    border-radius:14px;
+  }
+  .card:hover{transform:none}
+  .section-title{font-size:13px;margin-bottom:10px}
+  .badge-count{font-size:10.5px}
+
+  .tablewrap{max-height:320px}
+  .tablewrap.tall{max-height:65vh}
+  table{font-size:11px}
+  th{font-size:10px;letter-spacing:0.1px}
+  td,th{padding:8px 6px}
+  td.col-name, th.col-name{
+    min-width:84px;
+    max-width:128px;
+    font-size:11px;
+  }
+  .pill{padding:2.5px 6px;font-size:10px}
+
+  /* Overall Performance fits cleanly on narrow phones */
+  .overall-table th{white-space:normal;line-height:1.15;padding:7px 4px;font-size:9.5px}
+  .overall-table td{padding:9px 4px;font-size:11px}
+  .overall-table .pill{font-size:10px;padding:2.5px 6px}
+}
+</style>
 </head>
 <body>
-  <div id="root"></div>
+<div class="layout">
+<aside class="sidebar">
+  <div class="brand">Fleet <span style="color:#38bdf8">Dashboard</span></div>
+  <nav class="nav-list">
+    <div class="navitem active" data-page="dashboard"><span class="ico">▦</span><span>Dashboard</span></div>
+    <div class="navitem" data-page="clients"><span class="ico">◉</span><span>Client Performance</span></div>
+    <div class="navitem" data-page="branches"><span class="ico">▤</span><span>Branch Performance</span></div>
+    <div class="navitem" data-page="delays"><span class="ico">⚠</span><span>Delay Report</span></div>
+    <div class="navitem" data-page="routes"><span class="ico">⇄</span><span>Route Performance</span></div>
+    <div class="navitem" data-page="utilisation"><span class="ico">🚚</span><span>Vehicle Utilisation</span></div>
+  </nav>
+</aside>
 
-  <script type="text/babel">
-    const { useState, useMemo, useEffect, Component } = React;
-    const FM = window.Motion || {};
-    const motion = FM.motion || {
-      div: (p) => <div {...p}>{p.children}</div>,
-      button: (p) => <button {...p}>{p.children}</button>,
+<main class="main">
+  <div class="top">
+    <div>
+      <h1 id="pageTitle">Dashboard</h1>
+      <div id="uploadStatus" class="status-msg"></div>
+    </div>
+    <div class="actions">
+      <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" multiple class="hidden">
+      <button class="btn primary" onclick="document.getElementById('fileInput').click()">＋ File Update</button>
+      <button class="btn danger" onclick="clearData()">Remove Data</button>
+    </div>
+  </div>
+
+  <!-- MAIN DASHBOARD: 6 Separate Boxes in Table Format -->
+  <section id="dashboard">
+    <!-- Row 1: Overall Performance & Client Wise Performance -->
+    <div class="grid2">
+      <div class="card">
+        <h3 class="section-title">Overall Performance</h3>
+        <div class="tablewrap">
+          <table class="overall-table">
+            <thead>
+              <tr>
+                <th class="num">Total Trips</th>
+                <th class="num">On-Time</th>
+                <th class="num">On-Time %</th>
+                <th class="num">Delay</th>
+                <th class="num">Delay %</th>
+                <th class="num">Performance</th>
+              </tr>
+            </thead>
+            <tbody id="overallTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="section-title">Client Wise Performance <span class="badge-count" id="dashClientCount"></span></h3>
+        <div class="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="col-name">Client</th>
+                <th class="num">Total</th>
+                <th class="num">On-Time</th>
+                <th class="num">Delay</th>
+                <th class="num">Delay %</th>
+                <th class="num">Perf %</th>
+              </tr>
+            </thead>
+            <tbody id="dashClientTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Row 2: Branch Wise Performance & Foreman Performance -->
+    <div class="grid2">
+      <div class="card">
+        <h3 class="section-title">Branch Wise Performance <span class="badge-count" id="dashBranchCount"></span></h3>
+        <div class="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="col-name">Branch</th>
+                <th class="num">Total</th>
+                <th class="num">On-Time</th>
+                <th class="num">Delay</th>
+                <th class="num">Delay %</th>
+                <th class="num">Perf %</th>
+              </tr>
+            </thead>
+            <tbody id="dashBranchTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="section-title">Foreman Performance <span class="badge-count" id="dashForemanCount"></span></h3>
+        <div class="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="col-name">Foreman</th>
+                <th class="num">Total</th>
+                <th class="num">On-Time</th>
+                <th class="num">Delay</th>
+                <th class="num">Delay %</th>
+                <th class="num">Perf %</th>
+              </tr>
+            </thead>
+            <tbody id="dashForemanTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Row 3: Top 5 Delay Vehicle & Top 3 Delay Route -->
+    <div class="grid2">
+      <div class="card">
+        <h3 class="section-title">Top 5 Delay Vehicle</h3>
+        <div class="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="num">#</th>
+                <th class="col-name">Vehicle No</th>
+                <th class="num">Total</th>
+                <th class="num">On-Time</th>
+                <th class="num">Delay</th>
+                <th class="num">Delay %</th>
+                <th class="num">Perf %</th>
+              </tr>
+            </thead>
+            <tbody id="topVehicleTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="section-title">Top 3 Delay Route</h3>
+        <div class="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="num">#</th>
+                <th class="col-name">Route</th>
+                <th class="num">Total</th>
+                <th class="num">On-Time</th>
+                <th class="num">Delay</th>
+                <th class="num">Delay %</th>
+                <th class="num">Perf %</th>
+              </tr>
+            </thead>
+            <tbody id="topRouteTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CLIENT PERFORMANCE TAB -->
+  <section id="clientsSection" class="card hidden">
+    <h3 class="section-title">Client Performance <span class="badge-count" id="clientCount"></span></h3>
+    <div class="tablewrap tall">
+      <table>
+        <thead><tr><th class="col-name">Client</th><th class="num">Total Trips</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
+        <tbody id="clientsTable"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- BRANCH PERFORMANCE TAB -->
+  <section id="branchesSection" class="card hidden">
+    <h3 class="section-title">Branch Performance <span class="badge-count" id="branchCount"></span></h3>
+    <div class="tablewrap tall">
+      <table>
+        <thead><tr><th class="col-name">Branch</th><th class="num">Total Trips</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
+        <tbody id="branchesTable"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- DELAY REPORT TAB -->
+  <section id="delaysSection" class="card hidden">
+    <h3 class="section-title">Delay Report <span class="badge-count" id="delayCount"></span></h3>
+    <div class="tablewrap tall">
+      <table>
+        <thead><tr><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th><th>Delay / Reason</th></tr></thead>
+        <tbody id="delaysTable"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ROUTE PERFORMANCE TAB -->
+  <section id="routesSection" class="card hidden">
+    <h3 class="section-title">Route Performance <span class="badge-count" id="routeCount"></span></h3>
+    <div class="tablewrap tall">
+      <table>
+        <thead><tr><th class="col-name">Route</th><th class="num">Total Trips</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
+        <tbody id="routesTable"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- VEHICLE UTILISATION TAB -->
+  <section id="utilisationSection" class="card hidden">
+    <h3 class="section-title">Vehicle Utilisation <span class="badge-count" id="vehicleCount"></span></h3>
+    <div class="tablewrap tall">
+      <table>
+        <thead><tr><th class="col-name">Vehicle Number</th><th class="num">Total Trips</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
+        <tbody id="utilisationTable"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+</div>
+
+<script>
+const STORAGE_KEY = 'fleetDashboardPersistentRows_v2';
+const AUTO_DATA_FILE = './data.xlsx';
+
+const alias = {
+  client: ['client','client name','customer','customer name','party','party name','account'],
+  branch: ['branch','branch name','origin branch','origin','from','ro','hub','location'],
+  foreman: ['foreman','forman','controlling staff','controlling','staff','supervisor','incharge','driver','driver name','driver_name'],
+  route: ['route','route name','lane','corridor'],
+  from: ['from','origin','source'],
+  to: ['to','destination','dest'],
+  tripId: ['trip id','tripid','consignment no','docket no','lr no','challan','cn no'],
+  vehicle: ['vehicle number','vehicle no','vehicle','truck number','truck no','lorry no','lorry','reg no','rc no'],
+  planned: ['planned arrival','planned time','expected arrival','eta','plan arrival'],
+  actual: ['actual arrival','actual time','arrival time','ata','actual delivery'],
+  status: ['trip status','status'],
+  reason: ['delay reason','reason','remarks','tracking remark','tracking remarks','remark']
+};
+
+let allRows = [];
+const $ = id => document.getElementById(id);
+
+function norm(s){ return String(s ?? '').trim().toLowerCase().replace(/[_-]/g,' ').replace(/\s+/g,' '); }
+
+function getVal(row, key){
+  const keys = Object.keys(row);
+  const wanted = alias[key] || [];
+  for(const a of wanted){
+    const exact = keys.find(k => norm(k) === a);
+    if(exact !== undefined && String(row[exact]).trim() !== '') return row[exact];
+  }
+  for(const a of wanted){
+    const partial = keys.find(k => norm(k).includes(a));
+    if(partial !== undefined && String(row[partial]).trim() !== '') return row[partial];
+  }
+  return '';
+}
+
+function parseTime(v){
+  if(v === null || v === undefined || v === '') return null;
+  if(typeof v === 'number'){ return Math.round(v * 1440) % 1440; }
+  const s = String(v).trim().toLowerCase();
+  const m = s.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)?/);
+  if(!m) return null;
+  let h = +m[1], min = +m[2];
+  if(m[3] === 'pm' && h < 12) h += 12;
+  if(m[3] === 'am' && h === 12) h = 0;
+  return h * 60 + min;
+}
+
+function delayMinutes(planned, actual){
+  if(planned === null || actual === null) return null;
+  let diff = actual - planned;
+  if(diff < -720) diff += 1440;
+  if(diff > 720) diff -= 1440;
+  return diff > 0 ? diff : 0;
+}
+
+function checkDelayed(delay, status, reason){
+  if(delay !== null && delay > 0) return true;
+  const txt = `${status} ${reason}`.toLowerCase();
+  return ['delay','late','breakdown','jam','leak','rest','tyre','rain','congestion','sickness'].some(k => txt.includes(k));
+}
+
+function cleanRows(raw, source = 'manual'){
+  return raw.map((x, idx) => {
+    const planned = parseTime(getVal(x,'planned'));
+    const actual = parseTime(getVal(x,'actual'));
+    const status = String(getVal(x,'status') || '').trim();
+    const reason = String(getVal(x,'reason') || '').trim();
+    const fromVal = String(getVal(x,'from') || '').trim();
+    const toVal = String(getVal(x,'to') || '').trim();
+    const routeVal = String(getVal(x,'route') || '').trim() || (fromVal && toVal ? `${fromVal} → ${toVal}` : 'Unknown');
+    const delay = delayMinutes(planned, actual);
+    const isDelayed = checkDelayed(delay, status, reason);
+
+    return {
+      tripId: String(getVal(x,'tripId') || '').trim(),
+      client: String(getVal(x,'client') || 'Unknown').trim(),
+      branch: String(getVal(x,'branch') || fromVal || 'Unknown').trim(),
+      foreman: String(getVal(x,'foreman') || 'Unassigned').trim(),
+      route: routeVal,
+      vehicle: String(getVal(x,'vehicle') || 'Unassigned').trim().toUpperCase(),
+      status,
+      reason,
+      delay,
+      isDelayed,
+      _source: source,
+      _sig: `${idx}`
     };
-    const MotionConfig = FM.MotionConfig || (({ children }) => <>{children}</>);
+  }).filter(r => r.tripId || r.client !== 'Unknown' || r.vehicle !== 'UNASSIGNED' || r.route !== 'Unknown');
+}
 
-    const STORAGE_KEY = 'fleet_v63_persistent_batches_v1';
+function keyOf(r){
+  return r.tripId ? `ID:${r.tripId}` : `ROW:${r.client}|${r.branch}|${r.route}|${r.vehicle}|${r.foreman}|${r.reason}`;
+}
 
-    class ErrorBoundary extends Component {
-      constructor(props) {
-        super(props);
-        this.state = { error: null };
+$('fileInput').addEventListener('change', async e => {
+  const files = [...e.target.files];
+  if(!files.length) return;
+
+  for(const file of files){
+    try{
+      const buf = await file.arrayBuffer();
+      let wb;
+      if(file.name.toLowerCase().endsWith('.csv')){
+        wb = XLSX.read(new TextDecoder().decode(buf), {type:'string'});
+      } else {
+        wb = XLSX.read(new Uint8Array(buf), {type:'array', cellDates:true});
       }
-      static getDerivedStateFromError(error) {
-        return { error };
-      }
-      render() {
-        if (this.state.error) {
-          return (
-            <div className="p-6 m-4 rounded-2xl bg-rose-950 text-rose-100 font-mono text-xs border border-rose-500">
-              Dashboard Error: {String(this.state.error)}
-            </div>
-          );
+      wb.SheetNames.forEach(sheetName => {
+        const raw = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], {defval:''});
+        const rows = cleanRows(raw, 'manual');
+        for(const r of rows){
+          const k = keyOf(r);
+          const idx = allRows.findIndex(a => keyOf(a) === k);
+          if(idx >= 0) allRows[idx] = r;
+          else allRows.push(r);
         }
-        return this.props.children;
+      });
+    } catch(err){
+      console.error('File parse error:', file.name, err);
+    }
+  }
+
+  saveLocal();
+  render();
+  $('uploadStatus').textContent = `${files.length} file(s) updated · ${allRows.length} trips loaded (saved until removed)`;
+  e.target.value = '';
+});
+
+function saveLocal(){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(allRows)); }
+  catch(e){ $('uploadStatus').textContent = 'Browser storage full — please remove old data if needed.'; }
+}
+
+function loadLocal(){
+  try{
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    allRows = Array.isArray(saved) ? saved : [];
+    if(allRows.length){
+      $('uploadStatus').textContent = `${allRows.length} trips loaded (saved until removed)`;
+    }
+  } catch(e){ allRows = []; }
+}
+
+async function loadFromGitHub(){
+  try{
+    const res = await fetch(`${AUTO_DATA_FILE}?t=${Date.now()}`, { cache: 'no-store' });
+    if(!res.ok){
+      if(!allRows.length){
+        $('uploadStatus').textContent = 'GitHub par data.xlsx upload karein ya ＋ File Update use karein';
       }
+      return;
+    }
+    const buf = await res.arrayBuffer();
+    const wb = XLSX.read(new Uint8Array(buf), { type: 'array', cellDates: true });
+    const ghRows = [];
+    wb.SheetNames.forEach(sheetName => {
+      const raw = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
+      const rows = cleanRows(raw, 'github');
+      for(const r of rows){
+        const k = keyOf(r);
+        const idx = ghRows.findIndex(a => keyOf(a) === k);
+        if(idx >= 0) ghRows[idx] = r;
+        else ghRows.push(r);
+      }
+    });
+
+    if(!ghRows.length){
+      if(!allRows.length){
+        $('uploadStatus').textContent = 'data.xlsx mein valid trip rows nahi mile';
+      }
+      return;
     }
 
-    const NavIcon = ({ name }) => {
-      const cls = "w-4 h-4 shrink-0";
-      switch (name) {
-        case 'activity':
-          return <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>;
-        case 'briefcase':
-          return <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>;
-        case 'user':
-          return <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>;
-        case 'calendar':
-          return <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>;
-        case 'alert':
-          return <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>;
-        default:
-          return <svg className={cls} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4M8 15h.01M16 15h.01"/></svg>;
-      }
-    };
-
-    const sanitizeClient = (name) => {
-      const raw = (name || '').trim();
-      const lower = raw.toLowerCase();
-      if (lower.includes('busybees')) return 'Busybees';
-      if (lower.includes('dhl')) return 'DHL';
-      if (lower.includes('trackon')) return 'Trackon';
-      return raw || 'Unknown Client';
-    };
-
-    const getMonthKey = (dateStr) => {
-      if (!dateStr) return 'Unknown';
-      const d = new Date(dateStr);
-      if (!isNaN(d.getTime())) {
-        return d.toLocaleString('en-US', { month: 'short', year: 'numeric' });
-      }
-      const m = String(dateStr).match(/(\d{4})-(\d{2})/);
-      if (m) {
-        const dt = new Date(Number(m[1]), Number(m[2]) - 1, 1);
-        return dt.toLocaleString('en-US', { month: 'short', year: 'numeric' });
-      }
-      return 'Unknown';
-    };
-
-    const DEMO_BATCH = {
-      id: 'demo-dataset',
-      fileName: 'Demo_Dataset.xlsx',
-      uploadedAt: 'Built-in Sample',
-      isDemo: true,
-      records: [
-        { id: 'TRP-9021', date: '2026-11-10', vehicleNo: 'DL-01-AB-1234', client: 'Busybees', staff: 'Ramesh Kumar', route: 'Delhi → Bhiwandi', status: 'Trip Closed', remarks: 'Delayed at NH48 toll barrier' },
-        { id: 'TRP-9022', date: '2026-11-09', vehicleNo: 'MH-04-CD-5678', client: 'DHL', staff: 'Suresh Patil', route: 'Bhiwandi → Delhi', status: 'Trip Closed', remarks: 'Severe heavy rain & traffic jam' },
-        { id: 'TRP-9023', date: '2026-11-08', vehicleNo: 'HR-26-EE-9901', client: 'Trackon', staff: 'Vikram Singh', route: 'Gurugram → Jaipur DC', status: 'Trip Closed', remarks: 'Vehicle tyre breakdown at Rewari' },
-        { id: 'TRP-9024', date: '2026-11-08', vehicleNo: 'KA-05-FF-4321', client: 'Busybees', staff: 'Anand Rao', route: 'Bengaluru → Chennai', status: 'In-Transit', remarks: 'Single driver rest pause' },
-        { id: 'TRP-9025', date: '2026-10-25', vehicleNo: 'GJ-01-GG-7788', client: 'DHL', staff: 'Jignesh Patel', route: 'Ahmedabad → Surat', status: 'Trip Closed', remarks: '' },
-      ]
-    };
-
-    const NAV_ITEMS = [
-      { id: 'overall', label: 'Over All Performance', icon: 'activity' },
-      { id: 'client', label: 'Client Wise Performance', icon: 'briefcase' },
-      { id: 'staff', label: 'Staff Wise Performance', icon: 'user' },
-      { id: 'arrival', label: 'Day Wise Arrival Report', icon: 'calendar' },
-      { id: 'delay', label: 'Only Delay Arrival Report', icon: 'alert' },
-      { id: 'ai_review', label: 'AI Delay Review', icon: 'bot' },
-    ];
-
-    const loadInitialBatches = () => {
-      try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-        if (saved && Array.isArray(saved.batches)) {
-          return saved;
-        }
-      } catch (e) {
-        console.warn('Storage read failed:', e);
-      }
-      return { batches: [DEMO_BATCH], demoDismissed: false };
-    };
-
-    function App() {
-      const [store, setStore] = useState(loadInitialBatches);
-      const [activeTab, setActiveTab] = useState('overall');
-
-      // Filters (Used on non-overall tabs)
-      const [selectedMonth, setSelectedMonth] = useState('');
-      const [selectedClient, setSelectedClient] = useState('');
-      const [selectedStatus, setSelectedStatus] = useState('');
-      const [selectedStaff, setSelectedStaff] = useState('');
-      const [selectedRemarkFilter, setSelectedRemarkFilter] = useState('');
-
-      const [aiCategory, setAiCategory] = useState('ALL');
-
-      useEffect(() => {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
-        } catch (e) {
-          console.warn('Storage write failed:', e);
-        }
-      }, [store]);
-
-      const batches = store.batches || [];
-
-      const allRecords = useMemo(() => {
-        const seen = new Set();
-        const merged = [];
-        batches.forEach((batch) => {
-          (batch.records || []).forEach((r) => {
-            const sig = `${r.id}|${r.date}|${r.vehicleNo}|${r.route}`;
-            if (!seen.has(sig)) {
-              seen.add(sig);
-              merged.push({
-                ...r,
-                _file: batch.fileName,
-                _batchId: batch.id,
-                _month: getMonthKey(r.date),
-              });
-            }
-          });
-        });
-        return merged;
-      }, [batches]);
-
-      const isDelayed = (r) => {
-        const txt = `${r.status || ''} ${r.remarks || ''}`.toLowerCase();
-        return ['delay', 'late', 'breakdown', 'jam', 'leak', 'rest', 'tyre', 'rain', 'congestion', 'sickness'].some(k => txt.includes(k));
-      };
-
-      const isInTransit = (r) => (r.status || '').toLowerCase().includes('transit');
-
-      const hasRemark = (r) => {
-        const rem = (r.remarks || '').trim();
-        return rem.length > 0 && rem !== '-' && rem.toLowerCase() !== 'on-time' && rem.toLowerCase() !== 'na' && rem.toLowerCase() !== 'n/a';
-      };
-
-      const filterOptions = useMemo(() => {
-        const months = Array.from(new Set(allRecords.map(r => r._month).filter(Boolean))).sort();
-        const clients = Array.from(new Set(allRecords.map(r => sanitizeClient(r.client)).filter(Boolean))).sort();
-        const staffs = Array.from(new Set(allRecords.map(r => r.staff).filter(Boolean))).sort();
-        return { months, clients, staffs };
-      }, [allRecords]);
-
-      // On Overall tab, show full data without filter bar; on other tabs apply filters
-      const records = useMemo(() => {
-        if (activeTab === 'overall') return allRecords;
-        return allRecords.filter(r => {
-          if (selectedMonth && r._month !== selectedMonth) return false;
-          if (selectedClient && sanitizeClient(r.client) !== selectedClient) return false;
-          if (selectedStaff && r.staff !== selectedStaff) return false;
-          if (selectedStatus === 'On Time' && isDelayed(r)) return false;
-          if (selectedStatus === 'Delay' && !isDelayed(r)) return false;
-          if (selectedRemarkFilter === 'with' && !hasRemark(r)) return false;
-          if (selectedRemarkFilter === 'without' && hasRemark(r)) return false;
-          return true;
-        });
-      }, [activeTab, allRecords, selectedMonth, selectedClient, selectedStaff, selectedStatus, selectedRemarkFilter]);
-
-      const hasActiveFilters = Boolean(selectedMonth || selectedClient || selectedStatus || selectedStaff || selectedRemarkFilter);
-
-      const resetFilters = () => {
-        setSelectedMonth('');
-        setSelectedClient('');
-        setSelectedStatus('');
-        setSelectedStaff('');
-        setSelectedRemarkFilter('');
-      };
-
-      const metrics = useMemo(() => {
-        const total = records.length;
-        const totalDelay = records.filter(isDelayed).length;
-        const totalOnTime = Math.max(0, total - totalDelay);
-        const totalPerf = total ? Math.round((totalOnTime / total) * 100) : 100;
-
-        const closedList = records.filter(r => !isInTransit(r));
-        const closedTotal = closedList.length;
-        const closedDelay = closedList.filter(isDelayed).length;
-        const closedOnTime = Math.max(0, closedTotal - closedDelay);
-        const closedPerf = closedTotal ? Math.round((closedOnTime / closedTotal) * 100) : 100;
-
-        const inTransit = records.filter(isInTransit).length;
-        const delayPct = total ? Math.round((totalDelay / total) * 100) : 0;
-
-        return {
-          total, totalOnTime, totalDelay, totalPerf,
-          closedTotal, closedOnTime, closedDelay, closedPerf,
-          inTransit, delayPct
-        };
-      }, [records]);
-
-      const groupBy = (keyFn) => {
-        const map = {};
-        records.forEach(r => {
-          const k = keyFn(r) || 'Unknown';
-          if (!map[k]) map[k] = { name: k, total: 0, closed: 0, onTime: 0, delayed: 0 };
-          map[k].total += 1;
-          if (isDelayed(r)) map[k].delayed += 1;
-          else map[k].onTime += 1;
-          if (!isInTransit(r)) map[k].closed += 1;
-        });
-        return Object.values(map)
-          .map(x => ({ ...x, sla: x.total ? Math.max(0, Math.round((x.onTime / x.total) * 100)) : 100 }))
-          .sort((a, b) => b.total - a.total);
-      };
-
-      const clientStats = useMemo(() => groupBy(r => sanitizeClient(r.client)), [records]);
-      const staffStats = useMemo(() => groupBy(r => r.staff), [records]);
-      const routeStats = useMemo(() => groupBy(r => r.route), [records]);
-      const delayedRows = useMemo(() => records.filter(isDelayed), [records]);
-
-      const maxClientTrips = Math.max(1, ...clientStats.slice(0, 8).map(c => c.total));
-
-      const handleExcelUpload = async (e) => {
-        const files = Array.from(e.target.files || []);
-        if (!files.length) return;
-
-        const newBatches = [];
-        for (let f = 0; f < files.length; f++) {
-          const file = files[f];
-          const parsedRows = [];
-          try {
-            const buf = await file.arrayBuffer();
-            const wb = XLSX.read(new Uint8Array(buf), { type: 'array', cellDates: true });
-            wb.SheetNames.forEach((name, sIdx) => {
-              const json = XLSX.utils.sheet_to_json(wb.Sheets[name], { defval: '', raw: false });
-              json.forEach((row, i) => {
-                const keys = Object.keys(row);
-                const pick = (cands) => {
-                  const k = keys.find(key => cands.some(c => key.toLowerCase().replace(/[^a-z0-9]/g, '').includes(c)));
-                  return k ? String(row[k]).trim() : '';
-                };
-                const vehicleNo = pick(['lorry', 'vehicle', 'truck', 'regno', 'rcno']);
-                const client = pick(['party', 'client', 'customer', 'account']);
-                const tripId = pick(['tripid', 'challan', 'docket', 'lrno', 'cnno']);
-                if (!vehicleNo && !client && !tripId) return;
-
-                const rawFrom = pick(['from', 'origin']);
-                const rawDest = pick(['destination', 'dest', 'to']);
-                const rawDate = pick(['date', 'desp', 'arrival', 'closing']);
-                let formattedDate = '2026-11-10';
-                if (rawDate) {
-                  const d = new Date(rawDate);
-                  if (!isNaN(d.getTime())) formattedDate = d.toISOString().split('T')[0];
-                  else formattedDate = rawDate;
-                }
-
-                parsedRows.push({
-                  id: tripId || `${file.name.slice(0, 8)}-S${sIdx + 1}-${i + 1}`,
-                  date: formattedDate,
-                  vehicleNo: (vehicleNo || `VEH-${i + 1}`).toUpperCase(),
-                  client: sanitizeClient(client),
-                  staff: pick(['controllingstaff', 'controlling', 'foreman', 'staff', 'driver']) || 'Unassigned',
-                  route: pick(['route', 'corridor']) || `${rawFrom || 'Origin'} → ${rawDest || 'Dest'}`,
-                  status: pick(['status', 'tripstatus']) || 'Trip Closed',
-                  remarks: pick(['trackingremark', 'remark', 'reason', 'delay']) || '',
-                });
-              });
-            });
-          } catch (err) {
-            console.error(`Failed parsing ${file.name}:`, err);
-          }
-
-          if (parsedRows.length) {
-            newBatches.push({
-              id: `${file.name}-${file.size}-${Date.now()}-${f}`,
-              fileName: file.name,
-              uploadedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              isDemo: false,
-              records: parsedRows,
-            });
-          }
-        }
-
-        if (newBatches.length) {
-          setStore((prev) => {
-            const existingReal = (prev.batches || []).filter(b => !b.isDemo);
-            return {
-              batches: [...existingReal, ...newBatches],
-              demoDismissed: true,
-            };
-          });
-        }
-        e.target.value = '';
-      };
-
-      const removeBatch = (batchId) => {
-        setStore((prev) => {
-          const remaining = (prev.batches || []).filter(b => b.id !== batchId);
-          return {
-            batches: remaining,
-            demoDismissed: remaining.length === 0 ? true : prev.demoDismissed,
-          };
-        });
-      };
-
-      const clearAllData = () => {
-        setStore({ batches: [], demoDismissed: true });
-      };
-
-      const restoreDemoData = () => {
-        setStore({ batches: [DEMO_BATCH], demoDismissed: false });
-      };
-
-      const exportMergedExcel = () => {
-        if (!records.length) return;
-        const ws = XLSX.utils.json_to_sheet(records.map(({ _batchId, _month, ...rest }) => rest));
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, 'Fleet_Data');
-        XLSX.writeFile(wb, `FleetPro_Report_${new Date().toISOString().slice(0, 10)}.xlsx`);
-      };
-
-      const donutRadius = 42;
-      const donutCirc = 2 * Math.PI * donutRadius;
-      const onTimeRatio = metrics.total ? metrics.totalOnTime / metrics.total : 1;
-      const delayRatio = metrics.total ? metrics.totalDelay / metrics.total : 0;
-
-      const topDelayedRoute = routeStats.slice().sort((a, b) => b.delayed - a.delayed)[0];
-      const topClient = clientStats[0];
-
-      return (
-        <MotionConfig reducedMotion="user">
-          <div className="flex flex-col md:flex-row min-h-screen">
-            {/* Sidebar */}
-            <aside className="w-full md:w-64 neon-sidebar p-4 flex flex-col gap-4 shrink-0 z-20">
-              <div className="flex items-center gap-3 px-2 py-2 border-b border-slate-800">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-cyan-500/30 font-black text-slate-950 text-sm">
-                  FP
-                </div>
-                <div>
-                  <div className="font-black text-base tracking-wide text-white leading-tight">FleetPro</div>
-                  <div className="text-[10px] font-mono text-cyan-400">Drive Smarter • AI Ops</div>
-                </div>
-              </div>
-
-              <nav className="flex md:flex-col gap-1.5 overflow-x-auto pb-1">
-                {NAV_ITEMS.map(item => {
-                  const active = activeTab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setActiveTab(item.id)}
-                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold text-left whitespace-nowrap cursor-pointer transition-all ${
-                        active ? 'nav-active' : 'text-slate-300 hover:bg-slate-800/70 hover:text-white'
-                      }`}
-                    >
-                      <NavIcon name={item.icon} />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
-              </nav>
-
-              {/* Uploaded Files Manager */}
-              <div className="mt-auto space-y-2.5 pt-3 border-t border-slate-800">
-                <div className="flex items-center justify-between text-[10px] font-mono font-bold text-slate-400">
-                  <span>LOADED FILES ({batches.length})</span>
-                  {batches.length > 0 && (
-                    <button type="button" onClick={clearAllData} className="text-rose-400 hover:text-rose-300 cursor-pointer">
-                      Remove All
-                    </button>
-                  )}
-                </div>
-
-                <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
-                  {batches.length === 0 ? (
-                    <div className="text-[10px] p-2.5 rounded-xl border border-slate-800 text-center text-slate-400">
-                      No files loaded.
-                      <button type="button" onClick={restoreDemoData} className="block mx-auto mt-1 text-cyan-400 underline font-bold cursor-pointer">
-                        Load Demo
-                      </button>
-                    </div>
-                  ) : (
-                    batches.map((b) => (
-                      <div key={b.id} className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[10px] bg-slate-900/90 border border-slate-800">
-                        <div className="truncate">
-                          <div className="font-bold text-slate-200 truncate">{b.fileName}</div>
-                          <div className="font-mono text-slate-400">{b.records.length} rows • {b.uploadedAt}</div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => removeBatch(b.id)}
-                          title="Remove file"
-                          className="px-1.5 py-0.5 rounded-md font-black text-rose-400 hover:bg-rose-500/20 cursor-pointer shrink-0"
-                        >
-                          ×
-                        </button>
-                      </div>
-                    ))
-                  )}
-                </div>
-
-                <label className="cursor-pointer block text-center px-4 py-2.5 rounded-xl text-xs font-extrabold text-white bg-gradient-to-r from-blue-600 to-cyan-500 hover:opacity-95 shadow-lg shadow-blue-600/30">
-                  + Upload Excel Files
-                  <input type="file" accept=".xlsx,.xls,.csv" multiple onChange={handleExcelUpload} className="hidden" />
-                </label>
-              </div>
-            </aside>
-
-            {/* Main Content */}
-            <main className="flex-1 p-4 md:p-6 space-y-4">
-              {/* Clean Top Header (No subtitle, no active files row) */}
-              <div className="neon-card rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-                <h1 className="text-xl md:text-2xl font-black text-white tracking-tight">
-                  Fleet Operation Dashboard
-                </h1>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:opacity-95 text-white text-xs font-bold cursor-pointer shadow-lg shadow-emerald-500/25">
-                    + Upload Excel (1 or Multiple)
-                    <input type="file" accept=".xlsx,.xls,.csv" multiple onChange={handleExcelUpload} className="hidden" />
-                  </label>
-
-                  {batches.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={clearAllData}
-                      className="px-3.5 py-2 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer"
-                    >
-                      Remove All
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={exportMergedExcel}
-                    disabled={!records.length}
-                    className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-xs font-bold cursor-pointer shadow-lg shadow-blue-600/25"
-                  >
-                    Export .xlsx
-                  </button>
-                </div>
-              </div>
-
-              {/* Filter Bar: Hidden on Over All Performance, shown on other tabs */}
-              {activeTab !== 'overall' && (
-                <div className="neon-card rounded-2xl p-3 flex flex-wrap items-center gap-2.5">
-                  <div className="flex flex-col gap-1 min-w-[125px] flex-1">
-                    <label className="text-[10px] font-mono font-bold uppercase text-cyan-400 px-1">Month</label>
-                    <select value={selectedMonth} onChange={e => setSelectedMonth(e.target.value)} className="dark-select px-3 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer">
-                      <option value="">All Months</option>
-                      {filterOptions.months.map(m => <option key={m} value={m}>{m}</option>)}
-                    </select>
-                  </div>
-
-                  <div className="flex flex-col gap-1 min-w-[135px] flex-1">
-                    <label className="text-[10px] font-mono font-bold uppercase text-cyan-400 px-1">Client</label>
-                    <select value={selectedClient} onChange={e => setSelectedClient(e.target.value)} className="dark-select px-3 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer">
-                      <option value="">All Clients</option>
-                      {filterOptions.clients.map(c => <option key={c} value={c}>{c}</option>)}
-                    </select>
-                  </div>
-
-                  <div className="flex flex-col gap-1 min-w-[125px] flex-1">
-                    <label className="text-[10px] font-mono font-bold uppercase text-cyan-400 px-1">Status</label>
-                    <select value={selectedStatus} onChange={e => setSelectedStatus(e.target.value)} className="dark-select px-3 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer">
-                      <option value="">All Status</option>
-                      <option value="On Time">On Time</option>
-                      <option value="Delay">Delay</option>
-                    </select>
-                  </div>
-
-                  <div className="flex flex-col gap-1 min-w-[155px] flex-1">
-                    <label className="text-[10px] font-mono font-bold uppercase text-cyan-400 px-1">Controlling Staff</label>
-                    <select value={selectedStaff} onChange={e => setSelectedStaff(e.target.value)} className="dark-select px-3 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer">
-                      <option value="">All Controlling Staff</option>
-                      {filterOptions.staffs.map(s => <option key={s} value={s}>{s}</option>)}
-                    </select>
-                  </div>
-
-                  <div className="flex flex-col gap-1 min-w-[145px] flex-1">
-                    <label className="text-[10px] font-mono font-bold uppercase text-cyan-400 px-1">Remarks</label>
-                    <select value={selectedRemarkFilter} onChange={e => setSelectedRemarkFilter(e.target.value)} className="dark-select px-3 py-1.5 rounded-xl text-xs font-bold outline-none cursor-pointer">
-                      <option value="">All Remarks</option>
-                      <option value="with">With Remarks</option>
-                      <option value="without">Without Remarks</option>
-                    </select>
-                  </div>
-
-                  {hasActiveFilters && (
-                    <button type="button" onClick={resetFilters} className="self-end px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-mono font-bold cursor-pointer">
-                      Reset
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Vibrant Gradient KPI Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                <motion.div whileHover={{ y: -4 }} className="kpi-blue rounded-2xl p-4 text-white flex flex-col justify-between">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase tracking-wider opacity-90">Total Trips</span>
-                    <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-mono font-black">Perf {metrics.totalPerf}%</span>
-                  </div>
-                  <div className="text-3xl font-black font-mono my-1">{metrics.total}</div>
-                  <div className="flex items-center gap-2 pt-2 border-t border-white/20 text-[11px] font-mono font-bold">
-                    <span>On-Time: {metrics.totalOnTime}</span>
-                    <span className="opacity-50">|</span>
-                    <span className="text-rose-200">Delay: {metrics.totalDelay}</span>
-                  </div>
-                </motion.div>
-
-                <motion.div whileHover={{ y: -4 }} className="kpi-green rounded-2xl p-4 text-white flex flex-col justify-between">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase tracking-wider opacity-90">Trip Closed</span>
-                    <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-mono font-black">Perf {metrics.closedPerf}%</span>
-                  </div>
-                  <div className="text-3xl font-black font-mono my-1">{metrics.closedTotal}</div>
-                  <div className="flex items-center gap-2 pt-2 border-t border-white/20 text-[11px] font-mono font-bold">
-                    <span>On-Time: {metrics.closedOnTime}</span>
-                    <span className="opacity-50">|</span>
-                    <span className="text-rose-200">Delay: {metrics.closedDelay}</span>
-                  </div>
-                </motion.div>
-
-                <motion.div whileHover={{ y: -4 }} className="kpi-amber rounded-2xl p-4 text-white flex flex-col justify-between">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase tracking-wider opacity-90">In-Transit</span>
-                    <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-mono font-black">Live</span>
-                  </div>
-                  <div className="text-3xl font-black font-mono my-1">{metrics.inTransit}</div>
-                  <div className="pt-2 border-t border-white/20 text-[11px] font-mono font-semibold opacity-90">
-                    Active vehicles on route
-                  </div>
-                </motion.div>
-
-                <motion.div whileHover={{ y: -4 }} className="kpi-purple rounded-2xl p-4 text-white flex flex-col justify-between">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold uppercase tracking-wider opacity-90">Delayed Trips</span>
-                    <span className="px-2 py-0.5 rounded-full bg-white/20 text-[10px] font-mono font-black">{metrics.delayPct}%</span>
-                  </div>
-                  <div className="text-3xl font-black font-mono my-1">{metrics.totalDelay}</div>
-                  <div className="pt-2 border-t border-white/20 text-[11px] font-mono font-semibold opacity-90">
-                    Out of {metrics.total} trips
-                  </div>
-                </motion.div>
-              </div>
-
-              {/* FleetPro Visual Analytics Grid (Shown on Overall Tab) */}
-              {activeTab === 'overall' && records.length > 0 && (
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                  {/* Only Client Performance Chart (Replaced Date Trend) */}
-                  <div className="neon-card rounded-2xl p-4 lg:col-span-2 flex flex-col justify-between">
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="font-extrabold text-sm text-white">Client Performance</div>
-                      <div className="flex items-center gap-3 text-[10px] font-mono">
-                        <span className="flex items-center gap-1 text-cyan-300"><span className="w-2 h-2 rounded-full bg-cyan-400"></span>On-Time</span>
-                        <span className="flex items-center gap-1 text-fuchsia-300"><span className="w-2 h-2 rounded-full bg-fuchsia-500"></span>Delayed</span>
-                      </div>
-                    </div>
-                    <div className="flex items-end justify-between gap-3 h-40 pt-4 px-2 overflow-x-auto">
-                      {clientStats.slice(0, 8).map((c) => {
-                        const onH = Math.max(c.onTime ? 8 : 0, Math.round((c.onTime / maxClientTrips) * 100));
-                        const delH = Math.max(c.delayed ? 8 : 0, Math.round((c.delayed / maxClientTrips) * 100));
-                        return (
-                          <div key={c.name} className="flex-1 min-w-[64px] flex flex-col items-center gap-1.5">
-                            <div className="text-[10px] font-mono font-black text-emerald-400">{c.sla}%</div>
-                            <div className="w-full flex items-end justify-center gap-1.5 h-24">
-                              <div
-                                title={`${c.name} On-Time: ${c.onTime}`}
-                                className="w-4 rounded-t-md bg-gradient-to-t from-blue-600 to-cyan-400 shadow-lg shadow-cyan-500/30"
-                                style={{ height: `${onH}%` }}
-                              />
-                              <div
-                                title={`${c.name} Delayed: ${c.delayed}`}
-                                className="w-4 rounded-t-md bg-gradient-to-t from-purple-700 to-fuchsia-500 shadow-lg shadow-fuchsia-500/30"
-                                style={{ height: `${delH}%` }}
-                              />
-                            </div>
-                            <div className="text-[10px] font-bold text-slate-200 truncate max-w-[85px]" title={c.name}>
-                              {c.name}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* AI Performance Insights */}
-                  <div className="neon-card rounded-2xl p-4 space-y-2.5">
-                    <div className="font-extrabold text-sm text-white flex items-center gap-2">
-                      <span className="text-cyan-400">✦</span> AI Performance Insights
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
-                      <div className="text-xs font-bold text-emerald-400">SLA Status: {metrics.totalPerf}%</div>
-                      <div className="text-[11px] text-slate-300 mt-0.5">
-                        {metrics.totalOnTime} trips delivered on-time out of {metrics.total} total trips.
-                      </div>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30">
-                      <div className="text-xs font-bold text-amber-400">Action Required</div>
-                      <div className="text-[11px] text-slate-300 mt-0.5">
-                        {topDelayedRoute && topDelayedRoute.delayed > 0
-                          ? `Highest delays on ${topDelayedRoute.name} (${topDelayedRoute.delayed} delayed).`
-                          : 'Zero route bottlenecks detected.'}
-                      </div>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/30">
-                      <div className="text-xs font-bold text-purple-300">Top Client Volume</div>
-                      <div className="text-[11px] text-slate-300 mt-0.5">
-                        {topClient ? `${topClient.name}: ${topClient.total} trips (${topClient.sla}% SLA).` : 'Upload Excel to see client insights.'}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Trip Status Donut */}
-                  <div className="neon-card rounded-2xl p-4 flex items-center justify-between gap-4">
-                    <div className="relative w-28 h-28 shrink-0">
-                      <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
-                        <circle cx="50" cy="50" r={donutRadius} fill="transparent" stroke="#1E293B" strokeWidth="11" />
-                        <circle
-                          cx="50" cy="50" r={donutRadius} fill="transparent" stroke="#10B981" strokeWidth="11"
-                          strokeDasharray={`${onTimeRatio * donutCirc} ${donutCirc}`}
-                        />
-                        <circle
-                          cx="50" cy="50" r={donutRadius} fill="transparent" stroke="#F43F5E" strokeWidth="11"
-                          strokeDasharray={`${delayRatio * donutCirc} ${donutCirc}`}
-                          strokeDashoffset={-(onTimeRatio * donutCirc)}
-                        />
-                      </svg>
-                      <div className="absolute inset-0 flex flex-col items-center justify-center">
-                        <div className="text-lg font-black font-mono text-white">{metrics.total}</div>
-                        <div className="text-[9px] uppercase text-slate-400">Total</div>
-                      </div>
-                    </div>
-                    <div className="flex-1 space-y-2 text-xs font-mono">
-                      <div className="font-sans font-extrabold text-sm text-white mb-1">Trip Status</div>
-                      <div className="flex items-center justify-between">
-                        <span className="flex items-center gap-1.5 text-emerald-400"><span className="w-2 h-2 rounded-full bg-emerald-400"></span>On-Time</span>
-                        <span className="font-bold text-white">{metrics.totalOnTime}</span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="flex items-center gap-1.5 text-rose-400"><span className="w-2 h-2 rounded-full bg-rose-400"></span>Delayed</span>
-                        <span className="font-bold text-white">{metrics.totalDelay}</span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="flex items-center gap-1.5 text-amber-400"><span className="w-2 h-2 rounded-full bg-amber-400"></span>In-Transit</span>
-                        <span className="font-bold text-white">{metrics.inTransit}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Route Efficiency */}
-                  <div className="neon-card rounded-2xl p-4 lg:col-span-2 space-y-2.5">
-                    <div className="font-extrabold text-sm text-white">Route Efficiency</div>
-                    <div className="space-y-2.5">
-                      {routeStats.slice(0, 5).map(r => (
-                        <div key={r.name} className="space-y-1">
-                          <div className="flex justify-between text-[11px] font-bold gap-2">
-                            <span className="text-slate-200 truncate">{r.name}</span>
-                            <span className="font-mono text-emerald-400 shrink-0">{r.sla}% ({r.onTime}/{r.total})</span>
-                          </div>
-                          <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
-                            <div className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400" style={{ width: `${r.sla}%` }} />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Active View Data Table */}
-              <div key={activeTab} className="neon-card rounded-2xl p-4 overflow-x-auto">
-                <div className="font-extrabold text-sm text-white mb-3">
-                  {NAV_ITEMS.find(n => n.id === activeTab)?.label} — Detailed Report
-                </div>
-                {records.length === 0 ? (
-                  <div className="text-center py-10 text-xs font-mono text-slate-400">
-                    No matching trips found. Try resetting filters or uploading Excel files.
-                  </div>
-                ) : (
-                  <>
-                    {activeTab === 'overall' && (
-                      <table className="dark-table text-xs">
-                        <thead>
-                          <tr>
-                            <th className="text-left px-3 py-2.5 rounded-tl-xl">ROUTE</th>
-                            <th className="text-center px-3 py-2.5">TOTAL</th>
-                            <th className="text-center px-3 py-2.5">CLOSED</th>
-                            <th className="text-center px-3 py-2.5">ON-TIME</th>
-                            <th className="text-center px-3 py-2.5">DELAYED</th>
-                            <th className="text-center px-3 py-2.5 rounded-tr-xl">PERF %</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {routeStats.map(r => (
-                            <tr key={r.name}>
-                              <td className="px-3 py-2.5 font-semibold text-white">{r.name}</td>
-                              <td className="px-3 py-2.5 text-center font-mono">{r.total}</td>
-                              <td className="px-3 py-2.5 text-center font-mono">{r.closed}</td>
-                              <td className="px-3 py-2.5 text-center font-mono font-bold text-emerald-400">{r.onTime}</td>
-                              <td className="px-3 py-2.5 text-center font-mono font-bold text-rose-400">{r.delayed}</td>
-                              <td className="px-3 py-2.5 text-center font-mono font-black text-cyan-300">{r.sla}%</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-
-                    {activeTab === 'client' && (
-                      <table className="dark-table text-xs">
-                        <thead>
-                          <tr>
-                            <th className="text-left px-3 py-2.5 rounded-tl-xl">CLIENT</th>
-                            <th className="text-center px-3 py-2.5">TOTAL</th>
-                            <th className="text-center px-3 py-2.5">ON-TIME</th>
-                            <th className="text-center px-3 py-2.5">DELAYED</th>
-                            <th className="text-center px-3 py-2.5 rounded-tr-xl">PERF %</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {clientStats.map(c => (
-                            <tr key={c.name}>
-                              <td className="px-3 py-2.5 font-bold text-white">{c.name}</td>
-                              <td className="px-3 py-2.5 text-center font-mono">{c.total}</td>
-                              <td className="px-3 py-2.5 text-center font-mono font-bold text-emerald-400">{c.onTime}</td>
-                              <td className="px-3 py-2.5 text-center font-mono font-bold text-rose-400">{c.delayed}</td>
-                              <td className="px-3 py-2.5 text-center font-mono font-black text-cyan-300">{c.sla}%</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-
-                    {activeTab === 'staff' && (
-                      <table className="dark-table text-xs">
-                        <thead>
-                          <tr>
-                            <th className="text-left px-3 py-2.5 rounded-tl-xl">CONTROLLING STAFF</th>
-                            <th className="text-center px-3 py-2.5">TOTAL</th>
-                            <th className="text-center px-3 py-2.5">ON-TIME</th>
-                            <th className="text-center px-3 py-2.5">DELAYED</th>
-                            <th className="text-center px-3 py-2.5 rounded-tr-xl">PERF %</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {staffStats.map(s => (
-                            <tr key={s.name}>
-                              <td className="px-3 py-2.5 font-bold text-white">{s.name}</td>
-                              <td className="px-3 py-2.5 text-center font-mono">{s.total}</td>
-                              <td className="px-3 py-2.5 text-center font-mono font-bold text-emerald-400">{s.onTime}</td>
-                              <td className="px-3 py-2.5 text-center font-mono font-bold text-rose-400">{s.delayed}</td>
-                              <td className="px-3 py-2.5 text-center font-mono font-black text-cyan-300">{s.sla}%</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-
-                    {activeTab === 'arrival' && (
-                      <table className="dark-table text-xs">
-                        <thead>
-                          <tr>
-                            <th className="text-left px-3 py-2.5 rounded-tl-xl">DATE</th>
-                            <th className="text-left px-3 py-2.5">VEHICLE</th>
-                            <th className="text-left px-3 py-2.5">CLIENT</th>
-                            <th className="text-left px-3 py-2.5">CONTROLLING STAFF</th>
-                            <th className="text-left px-3 py-2.5">ROUTE</th>
-                            <th className="text-left px-3 py-2.5">STATUS</th>
-                            <th className="text-left px-3 py-2.5 rounded-tr-xl">REMARKS</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {records.map((r, idx) => (
-                            <tr key={`${r.id}-${idx}`}>
-                              <td className="px-3 py-2.5 font-mono">{r.date}</td>
-                              <td className="px-3 py-2.5 font-mono font-bold text-cyan-300">{r.vehicleNo}</td>
-                              <td className="px-3 py-2.5">{sanitizeClient(r.client)}</td>
-                              <td className="px-3 py-2.5">{r.staff}</td>
-                              <td className="px-3 py-2.5">{r.route}</td>
-                              <td className={`px-3 py-2.5 font-bold ${isDelayed(r) ? 'text-rose-400' : 'text-emerald-400'}`}>
-                                {isDelayed(r) ? 'Delay' : 'On Time'}
-                              </td>
-                              <td className="px-3 py-2.5 text-slate-300">{r.remarks || '-'}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-
-                    {activeTab === 'delay' && (
-                      <table className="dark-table text-xs">
-                        <thead>
-                          <tr>
-                            <th className="text-left px-3 py-2.5 rounded-tl-xl">DATE</th>
-                            <th className="text-left px-3 py-2.5">VEHICLE</th>
-                            <th className="text-left px-3 py-2.5">CLIENT</th>
-                            <th className="text-left px-3 py-2.5">CONTROLLING STAFF</th>
-                            <th className="text-left px-3 py-2.5">ROUTE</th>
-                            <th className="text-left px-3 py-2.5 rounded-tr-xl">REMARK</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {delayedRows.map((r, idx) => (
-                            <tr key={`${r.id}-${idx}`}>
-                              <td className="px-3 py-2.5 font-mono">{r.date}</td>
-                              <td className="px-3 py-2.5 font-mono font-bold text-cyan-300">{r.vehicleNo}</td>
-                              <td className="px-3 py-2.5">{sanitizeClient(r.client)}</td>
-                              <td className="px-3 py-2.5">{r.staff}</td>
-                              <td className="px-3 py-2.5">{r.route}</td>
-                              <td className="px-3 py-2.5 font-semibold text-rose-400">{r.remarks || 'Delayed'}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-
-                    {activeTab === 'ai_review' && (
-                      <div className="space-y-3">
-                        <div className="flex flex-wrap gap-2">
-                          {['ALL', 'Breakdown', 'Traffic Jam', 'Single Driver'].map(cat => (
-                            <button
-                              key={cat}
-                              type="button"
-                              onClick={() => setAiCategory(cat)}
-                              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
-                                aiCategory === cat ? 'nav-active' : 'bg-slate-800 text-slate-300 border border-slate-700'
-                              }`}
-                            >
-                              {cat}
-                            </button>
-                          ))}
-                        </div>
-                        <table className="dark-table text-xs">
-                          <thead>
-                            <tr>
-                              <th className="text-left px-3 py-2.5 rounded-tl-xl">VEHICLE</th>
-                              <th className="text-left px-3 py-2.5">CONTROLLING STAFF</th>
-                              <th className="text-left px-3 py-2.5">REMARK</th>
-                              <th className="text-left px-3 py-2.5 rounded-tr-xl">RECOMMENDED ACTION</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {delayedRows
-                              .filter(r => aiCategory === 'ALL' || (r.remarks || '').toLowerCase().includes(aiCategory.toLowerCase().split(' ')[0]))
-                              .map((r, idx) => (
-                                <tr key={`${r.id}-${idx}`}>
-                                  <td className="px-3 py-2.5 font-mono font-bold text-cyan-300">{r.vehicleNo}</td>
-                                  <td className="px-3 py-2.5">{r.staff}</td>
-                                  <td className="px-3 py-2.5 text-rose-300">{r.remarks || '-'}</td>
-                                  <td className="px-3 py-2.5 text-emerald-400">Escalate with controlling staff & verify GPS log</td>
-                                </tr>
-                              ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            </main>
-          </div>
-        </MotionConfig>
-      );
+    const manualRows = allRows.filter(r => r._source !== 'github');
+    const merged = [...ghRows];
+    for(const r of manualRows){
+      const k = keyOf(r);
+      const idx = merged.findIndex(a => keyOf(a) === k);
+      if(idx >= 0) merged[idx] = r;
+      else merged.push(r);
     }
 
-    ReactDOM.createRoot(document.getElementById('root')).render(
-      <ErrorBoundary><App /></ErrorBoundary>
-    );
-  </script>
+    allRows = merged;
+    saveLocal();
+    render();
+    $('uploadStatus').textContent = `${allRows.length} trips loaded (auto-synced from data.xlsx)`;
+  } catch(err){
+    if(!allRows.length){
+      $('uploadStatus').textContent = '＋ File Update se Excel upload karein';
+    }
+    console.warn('Auto-load skipped:', err);
+  }
+}
+
+function clearData(){
+  if(!allRows.length) return;
+  if(!confirm('Remove all uploaded data from this browser?')) return;
+  allRows = [];
+  localStorage.removeItem(STORAGE_KEY);
+  render();
+  $('uploadStatus').textContent = 'All data removed (refresh par GitHub data.xlsx phir load hogi).';
+}
+
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function pct(a, b){ return b ? Math.round((a / b) * 1000) / 10 : 0; }
+
+function groupStats(rows, key){
+  const map = {};
+  rows.forEach(r => {
+    const k = r[key] || 'Unknown';
+    if(!map[k]) map[k] = { name: k, total: 0, delayed: 0, onTime: 0 };
+    map[k].total++;
+    if(r.isDelayed) map[k].delayed++;
+    else map[k].onTime++;
+  });
+  return Object.values(map).map(x => ({
+    ...x,
+    perf: pct(x.onTime, x.total),
+    delayPct: pct(x.delayed, x.total)
+  }));
+}
+
+function renderPerfRows(items, emptyMsg, cols = 6){
+  if(!items.length){
+    return `<tr><td colspan="${cols}" class="empty-cell">${emptyMsg}</td></tr>`;
+  }
+  return items.map(x => `
+    <tr>
+      <td class="col-name" title="${esc(x.name)}"><b>${esc(x.name)}</b></td>
+      <td class="num c-blue">${x.total}</td>
+      <td class="num c-ok">${x.onTime}</td>
+      <td class="num c-late">${x.delayed}</td>
+      <td class="num c-late">${x.delayPct}%</td>
+      <td class="num"><span class="pill ${x.perf >= 80 ? 'ok' : 'late'}">${x.perf}%</span></td>
+    </tr>
+  `).join('');
+}
+
+function renderFullTabRows(items, emptyMsg){
+  if(!items.length){
+    return `<tr><td colspan="7" class="empty-cell">${emptyMsg}</td></tr>`;
+  }
+  return items.map(x => `
+    <tr>
+      <td class="col-name" title="${esc(x.name)}"><b>${esc(x.name)}</b></td>
+      <td class="num c-blue">${x.total}</td>
+      <td class="num c-ok">${x.onTime}</td>
+      <td class="num c-ok">${x.perf}%</td>
+      <td class="num c-late">${x.delayed}</td>
+      <td class="num c-late">${x.delayPct}%</td>
+      <td class="num"><span class="pill ${x.perf >= 80 ? 'ok' : 'late'}">${x.perf}%</span></td>
+    </tr>
+  `).join('');
+}
+
+function render(){
+  const total = allRows.length;
+  const delayedTrips = allRows.filter(r => r.isDelayed);
+  const delayed = delayedTrips.length;
+  const onTime = Math.max(0, total - delayed);
+  const overallPerf = pct(onTime, total);
+  const overallDelayPct = pct(delayed, total);
+
+  // Box 1: Overall Performance Table
+  $('overallTable').innerHTML = total ? `
+    <tr>
+      <td class="num c-blue" style="font-size:13.5px">${total}</td>
+      <td class="num c-ok" style="font-size:13.5px">${onTime}</td>
+      <td class="num c-ok">${overallPerf}%</td>
+      <td class="num c-late" style="font-size:13.5px">${delayed}</td>
+      <td class="num c-late">${overallDelayPct}%</td>
+      <td class="num"><span class="pill ${overallPerf >= 80 ? 'ok' : 'late'}">${overallPerf}%</span></td>
+    </tr>
+  ` : `<tr><td colspan="6" class="empty-cell">Upload Excel file or add data.xlsx on GitHub</td></tr>`;
+
+  const clients = groupStats(allRows, 'client').sort((a,b) => b.total - a.total);
+  const branches = groupStats(allRows, 'branch').sort((a,b) => b.total - a.total);
+  const foremen = groupStats(allRows, 'foreman').sort((a,b) => b.total - a.total);
+  const vehicles = groupStats(allRows, 'vehicle');
+  const routes = groupStats(allRows, 'route');
+
+  // Box 2: Client Wise Table
+  $('dashClientCount').textContent = clients.length ? `${clients.length} clients` : '';
+  $('dashClientTable').innerHTML = renderPerfRows(clients, 'No client data');
+
+  // Box 3: Branch Wise Table
+  $('dashBranchCount').textContent = branches.length ? `${branches.length} branches` : '';
+  $('dashBranchTable').innerHTML = renderPerfRows(branches, 'No branch data');
+
+  // Box 4: Foreman Performance Table
+  $('dashForemanCount').textContent = foremen.length ? `${foremen.length} foremen` : '';
+  $('dashForemanTable').innerHTML = renderPerfRows(foremen, 'No foreman data');
+
+  // Box 5: Top 5 Delay Vehicle Table
+  const top5Vehicles = vehicles.filter(v => v.delayed > 0).sort((a,b) => b.delayed - a.delayed || b.delayPct - a.delayPct).slice(0, 5);
+  $('topVehicleTable').innerHTML = top5Vehicles.map((v, i) => `
+    <tr>
+      <td class="num">${i+1}</td>
+      <td class="col-name"><b>${esc(v.name)}</b></td>
+      <td class="num c-blue">${v.total}</td>
+      <td class="num c-ok">${v.onTime}</td>
+      <td class="num c-late">${v.delayed}</td>
+      <td class="num c-late">${v.delayPct}%</td>
+      <td class="num"><span class="pill ${v.perf >= 80 ? 'ok' : 'late'}">${v.perf}%</span></td>
+    </tr>
+  `).join('') || '<tr><td colspan="7" class="empty-cell">No delayed vehicles</td></tr>';
+
+  // Box 6: Top 3 Delay Route Table
+  const top3Routes = routes.filter(r => r.delayed > 0).sort((a,b) => b.delayed - a.delayed || b.delayPct - a.delayPct).slice(0, 3);
+  $('topRouteTable').innerHTML = top3Routes.map((r, i) => `
+    <tr>
+      <td class="num">${i+1}</td>
+      <td class="col-name"><b>${esc(r.name)}</b></td>
+      <td class="num c-blue">${r.total}</td>
+      <td class="num c-ok">${r.onTime}</td>
+      <td class="num c-late">${r.delayed}</td>
+      <td class="num c-late">${r.delayPct}%</td>
+      <td class="num"><span class="pill ${r.perf >= 80 ? 'ok' : 'late'}">${r.perf}%</span></td>
+    </tr>
+  `).join('') || '<tr><td colspan="7" class="empty-cell">No delayed routes</td></tr>';
+
+  // Sidebar Detailed Tabs
+  $('clientCount').textContent = `(${clients.length} clients)`;
+  $('clientsTable').innerHTML = renderFullTabRows(clients, 'No data uploaded');
+
+  $('branchCount').textContent = `(${branches.length} branches)`;
+  $('branchesTable').innerHTML = renderFullTabRows(branches, 'No data uploaded');
+
+  $('delayCount').textContent = `(${delayedTrips.length} delayed trips)`;
+  $('delaysTable').innerHTML = delayedTrips.slice(0, 1000).map(r => `
+    <tr>
+      <td>${esc(r.tripId || '-')}</td>
+      <td><b>${esc(r.vehicle)}</b></td>
+      <td class="col-name">${esc(r.client)}</td>
+      <td class="col-name">${esc(r.branch)}</td>
+      <td class="col-name">${esc(r.foreman)}</td>
+      <td class="col-name">${esc(r.route)}</td>
+      <td><span class="pill late">${esc(r.reason || (r.delay ? r.delay + ' min' : 'Delayed'))}</span></td>
+    </tr>
+  `).join('') || '<tr><td colspan="7" class="empty-cell">No delayed trips</td></tr>';
+
+  const allRoutesSorted = [...routes].sort((a,b) => b.total - a.total);
+  $('routeCount').textContent = `(${allRoutesSorted.length} routes)`;
+  $('routesTable').innerHTML = renderFullTabRows(allRoutesSorted, 'No data uploaded');
+
+  const allVehiclesSorted = [...vehicles].sort((a,b) => b.total - a.total);
+  $('vehicleCount').textContent = `(${allVehiclesSorted.length} vehicles)`;
+  $('utilisationTable').innerHTML = renderFullTabRows(allVehiclesSorted, 'No data uploaded');
+}
+
+function triggerAnim(el){
+  el.classList.remove('page-animate');
+  void el.offsetWidth;
+  el.classList.add('page-animate');
+}
+
+const sectionMap = {
+  dashboard: 'dashboard',
+  clients: 'clientsSection',
+  branches: 'branchesSection',
+  delays: 'delaysSection',
+  routes: 'routesSection',
+  utilisation: 'utilisationSection'
+};
+
+const titleMap = {
+  dashboard: 'Dashboard',
+  clients: 'Client Performance',
+  branches: 'Branch Performance',
+  delays: 'Delay Report',
+  routes: 'Route Performance',
+  utilisation: 'Vehicle Utilisation'
+};
+
+document.querySelectorAll('.navitem[data-page]').forEach(el => el.addEventListener('click', e => {
+  const rect = el.getBoundingClientRect();
+  const ripple = document.createElement('span');
+  const size = Math.max(rect.width, rect.height);
+  ripple.className = 'nav-ripple';
+  ripple.style.width = ripple.style.height = size + 'px';
+  ripple.style.left = (e.clientX - rect.left - size/2) + 'px';
+  ripple.style.top = (e.clientY - rect.top - size/2) + 'px';
+  el.appendChild(ripple);
+  setTimeout(() => ripple.remove(), 560);
+
+  document.querySelectorAll('.navitem').forEach(x => x.classList.remove('active'));
+  el.classList.add('active');
+
+  const page = el.dataset.page;
+  Object.values(sectionMap).forEach(secId => $(secId).classList.add('hidden'));
+  const target = $(sectionMap[page]);
+  target.classList.remove('hidden');
+
+  $('pageTitle').textContent = titleMap[page] || 'Dashboard';
+  triggerAnim($('pageTitle'));
+  triggerAnim(target);
+
+  if(window.innerWidth <= 680){
+    el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+}));
+
+loadLocal();
+render();
+loadFromGitHub();
+</script>
 </body>
 </html>
-"""
-
-components.html(html_code, height=960, scrolling=True)
