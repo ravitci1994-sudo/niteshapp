@@ -1,4 +1,79 @@
-<!DOCTYPE html>
+import base64
+import os
+import streamlit as st
+import streamlit.components.v1 as components
+
+st.set_page_config(
+    page_title="Fleet Dashboard",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
+
+# Hide Streamlit chrome so the dashboard fills desktop & phone screens cleanly
+st.markdown(
+    """
+    <style>
+      #MainMenu,
+      footer,
+      header[data-testid="stHeader"],
+      [data-testid="stToolbar"],
+      [data-testid="stSidebar"] {
+        display: none !important;
+      }
+      .stApp,
+      [data-testid="stAppViewContainer"],
+      section[data-testid="stMain"] {
+        background: #e8f0fe !important;
+        overflow-x: hidden !important;
+      }
+      .block-container,
+      section[data-testid="stMain"] .block-container {
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: 100% !important;
+        width: 100% !important;
+      }
+      [data-testid="stVerticalBlock"],
+      [data-testid="stElementContainer"],
+      [data-testid="stCustomComponentV1"] {
+        gap: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+      }
+      iframe {
+        width: 100% !important;
+        height: 100vh !important;
+        height: 100dvh !important;
+        min-height: 100vh !important;
+        border: none !important;
+        display: block !important;
+      }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+# Auto-load data.xlsx / data.xls / data.csv from the same GitHub folder if present
+DATA_DIR = os.path.dirname(os.path.abspath(__file__))
+MAX_EMBED_BYTES = 15 * 1024 * 1024
+embedded_data_b64 = ""
+embedded_data_type = ""
+
+try:
+    files_in_dir = {f.lower(): f for f in os.listdir(DATA_DIR)}
+    for target_name in ("data.xlsx", "data.xls", "data.csv"):
+        if target_name in files_in_dir:
+            fpath = os.path.join(DATA_DIR, files_in_dir[target_name])
+            if os.path.isfile(fpath) and os.path.getsize(fpath) <= MAX_EMBED_BYTES:
+                with open(fpath, "rb") as f:
+                    embedded_data_b64 = base64.b64encode(f.read()).decode("ascii")
+                embedded_data_type = "csv" if target_name.endswith(".csv") else "excel"
+                break
+except OSError:
+    pass
+
+HTML_TEMPLATE = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -21,7 +96,7 @@
   --green:#0f7651;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;padding:0;width:100%;overflow-x:hidden}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
 body{
   font-family:Inter,Segoe UI,Arial,sans-serif;
   color:var(--ink);
@@ -140,7 +215,7 @@ body{
 }
 .page-animate{animation:panelReveal 0.36s cubic-bezier(0.22,1,0.36,1)}
 
-.main{flex:1;min-width:0;padding:24px 28px}
+.main{flex:1;min-width:0;padding:24px 28px 34px}
 .top{
   display:flex;
   justify-content:space-between;
@@ -225,7 +300,7 @@ h1{font-size:24px;margin:0;letter-spacing:-0.3px}
   border:1px solid rgba(203,213,225,0.55);
   background:rgba(255,255,255,0.58);
 }
-.tablewrap.tall{max-height:560px}
+.tablewrap.tall{max-height:600px}
 
 table{
   width:100%;
@@ -281,7 +356,6 @@ td.col-name, th.col-name{
 .empty-cell{text-align:center;color:#64748b;padding:18px 10px;font-size:12px}
 .hidden{display:none!important}
 
-/* Tablet Layout */
 @media(max-width:1080px){
   .grid2{grid-template-columns:1fr}
 }
@@ -289,8 +363,6 @@ td.col-name, th.col-name{
   .sidebar{width:206px;padding:20px 12px}
   .main{padding:18px 16px}
 }
-
-/* Mobile / Phone Layout */
 @media(max-width:680px){
   body{background-attachment:scroll}
   .layout{flex-direction:column}
@@ -305,10 +377,7 @@ td.col-name, th.col-name{
     box-shadow:0 8px 24px -10px rgba(10,18,36,0.45);
     overflow:visible;
   }
-  .brand{
-    font-size:18px;
-    margin:0 4px 10px;
-  }
+  .brand{font-size:18px;margin:0 4px 10px}
   .nav-list{
     flex-direction:row;
     overflow-x:auto;
@@ -335,33 +404,15 @@ td.col-name, th.col-name{
   .navitem:active{transform:scale(0.96)}
   .navitem .ico{width:auto;font-size:13px}
 
-  .main{padding:14px 11px 26px}
-  .top{
-    flex-direction:column;
-    align-items:stretch;
-    gap:10px;
-    margin-bottom:14px;
-  }
+  .main{padding:14px 11px 30px}
+  .top{flex-direction:column;align-items:stretch;gap:10px;margin-bottom:14px}
   h1{font-size:20px}
   .status-msg{font-size:11px;margin-top:2px}
-  .actions{
-    display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:8px;
-    width:100%;
-  }
-  .btn{
-    width:100%;
-    padding:10px 10px;
-    font-size:12px;
-    text-align:center;
-  }
+  .actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+  .btn{width:100%;padding:10px;font-size:12px;text-align:center}
 
   .grid2{gap:12px;margin-bottom:12px}
-  .card{
-    padding:13px 12px;
-    border-radius:14px;
-  }
+  .card{padding:13px 12px;border-radius:14px}
   .card:hover{transform:none}
   .section-title{font-size:13px;margin-bottom:10px}
   .badge-count{font-size:10.5px}
@@ -371,14 +422,9 @@ td.col-name, th.col-name{
   table{font-size:11px}
   th{font-size:10px;letter-spacing:0.1px}
   td,th{padding:8px 6px}
-  td.col-name, th.col-name{
-    min-width:84px;
-    max-width:128px;
-    font-size:11px;
-  }
+  td.col-name, th.col-name{min-width:84px;max-width:128px;font-size:11px}
   .pill{padding:2.5px 6px;font-size:10px}
 
-  /* Overall Performance fits cleanly on narrow phones */
   .overall-table th{white-space:normal;line-height:1.15;padding:7px 4px;font-size:9.5px}
   .overall-table td{padding:9px 4px;font-size:11px}
   .overall-table .pill{font-size:10px;padding:2.5px 6px}
@@ -414,7 +460,6 @@ td.col-name, th.col-name{
 
   <!-- MAIN DASHBOARD: 6 Separate Boxes in Table Format -->
   <section id="dashboard">
-    <!-- Row 1: Overall Performance & Client Wise Performance -->
     <div class="grid2">
       <div class="card">
         <h3 class="section-title">Overall Performance</h3>
@@ -455,7 +500,6 @@ td.col-name, th.col-name{
       </div>
     </div>
 
-    <!-- Row 2: Branch Wise Performance & Foreman Performance -->
     <div class="grid2">
       <div class="card">
         <h3 class="section-title">Branch Wise Performance <span class="badge-count" id="dashBranchCount"></span></h3>
@@ -496,7 +540,6 @@ td.col-name, th.col-name{
       </div>
     </div>
 
-    <!-- Row 3: Top 5 Delay Vehicle & Top 3 Delay Route -->
     <div class="grid2">
       <div class="card">
         <h3 class="section-title">Top 5 Delay Vehicle</h3>
@@ -599,7 +642,8 @@ td.col-name, th.col-name{
 
 <script>
 const STORAGE_KEY = 'fleetDashboardPersistentRows_v2';
-const AUTO_DATA_FILE = './data.xlsx';
+const EMBEDDED_DATA_B64 = "__EMBEDDED_DATA_B64__";
+const EMBEDDED_DATA_TYPE = "__EMBEDDED_DATA_TYPE__";
 
 const alias = {
   client: ['client','client name','customer','customer name','party','party name','account'],
@@ -694,43 +738,74 @@ function keyOf(r){
   return r.tripId ? `ID:${r.tripId}` : `ROW:${r.client}|${r.branch}|${r.route}|${r.vehicle}|${r.foreman}|${r.reason}`;
 }
 
+function mergeWorkbookRows(wb, source){
+  const incoming = [];
+  wb.SheetNames.forEach(sheetName => {
+    const raw = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
+    const rows = cleanRows(raw, source);
+    for(const r of rows){
+      const k = keyOf(r);
+      const idx = incoming.findIndex(a => keyOf(a) === k);
+      if(idx >= 0) incoming[idx] = r;
+      else incoming.push(r);
+    }
+  });
+  if(!incoming.length) return 0;
+
+  if(source === 'github'){
+    const manualRows = allRows.filter(r => r._source !== 'github');
+    const merged = [...incoming];
+    for(const r of manualRows){
+      const k = keyOf(r);
+      const idx = merged.findIndex(a => keyOf(a) === k);
+      if(idx >= 0) merged[idx] = r;
+      else merged.push(r);
+    }
+    allRows = merged;
+  } else {
+    for(const r of incoming){
+      const k = keyOf(r);
+      const idx = allRows.findIndex(a => keyOf(a) === k);
+      if(idx >= 0) allRows[idx] = r;
+      else allRows.push(r);
+    }
+  }
+  saveLocal();
+  render();
+  return incoming.length;
+}
+
 $('fileInput').addEventListener('change', async e => {
   const files = [...e.target.files];
   if(!files.length) return;
+  if(typeof XLSX === 'undefined'){
+    $('uploadStatus').textContent = 'Excel library load nahi hui — internet check karke refresh karein.';
+    e.target.value = '';
+    return;
+  }
 
   for(const file of files){
     try{
       const buf = await file.arrayBuffer();
       let wb;
       if(file.name.toLowerCase().endsWith('.csv')){
-        wb = XLSX.read(new TextDecoder().decode(buf), {type:'string'});
+        wb = XLSX.read(new TextDecoder().decode(buf), { type: 'string' });
       } else {
-        wb = XLSX.read(new Uint8Array(buf), {type:'array', cellDates:true});
+        wb = XLSX.read(new Uint8Array(buf), { type: 'array', cellDates: true });
       }
-      wb.SheetNames.forEach(sheetName => {
-        const raw = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], {defval:''});
-        const rows = cleanRows(raw, 'manual');
-        for(const r of rows){
-          const k = keyOf(r);
-          const idx = allRows.findIndex(a => keyOf(a) === k);
-          if(idx >= 0) allRows[idx] = r;
-          else allRows.push(r);
-        }
-      });
+      mergeWorkbookRows(wb, 'manual');
     } catch(err){
       console.error('File parse error:', file.name, err);
     }
   }
 
-  saveLocal();
-  render();
   $('uploadStatus').textContent = `${files.length} file(s) updated · ${allRows.length} trips loaded (saved until removed)`;
   e.target.value = '';
 });
 
 function saveLocal(){
   try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(allRows)); }
-  catch(e){ $('uploadStatus').textContent = 'Browser storage full — please remove old data if needed.'; }
+  catch(e){}
 }
 
 function loadLocal(){
@@ -743,54 +818,35 @@ function loadLocal(){
   } catch(e){ allRows = []; }
 }
 
-async function loadFromGitHub(){
-  try{
-    const res = await fetch(`${AUTO_DATA_FILE}?t=${Date.now()}`, { cache: 'no-store' });
-    if(!res.ok){
-      if(!allRows.length){
-        $('uploadStatus').textContent = 'GitHub par data.xlsx upload karein ya ＋ File Update use karein';
-      }
-      return;
-    }
-    const buf = await res.arrayBuffer();
-    const wb = XLSX.read(new Uint8Array(buf), { type: 'array', cellDates: true });
-    const ghRows = [];
-    wb.SheetNames.forEach(sheetName => {
-      const raw = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
-      const rows = cleanRows(raw, 'github');
-      for(const r of rows){
-        const k = keyOf(r);
-        const idx = ghRows.findIndex(a => keyOf(a) === k);
-        if(idx >= 0) ghRows[idx] = r;
-        else ghRows.push(r);
-      }
-    });
-
-    if(!ghRows.length){
-      if(!allRows.length){
-        $('uploadStatus').textContent = 'data.xlsx mein valid trip rows nahi mile';
-      }
-      return;
-    }
-
-    const manualRows = allRows.filter(r => r._source !== 'github');
-    const merged = [...ghRows];
-    for(const r of manualRows){
-      const k = keyOf(r);
-      const idx = merged.findIndex(a => keyOf(a) === k);
-      if(idx >= 0) merged[idx] = r;
-      else merged.push(r);
-    }
-
-    allRows = merged;
-    saveLocal();
-    render();
-    $('uploadStatus').textContent = `${allRows.length} trips loaded (auto-synced from data.xlsx)`;
-  } catch(err){
+function loadEmbeddedData(){
+  if(typeof XLSX === 'undefined'){
     if(!allRows.length){
-      $('uploadStatus').textContent = '＋ File Update se Excel upload karein';
+      $('uploadStatus').textContent = 'Excel library load nahi hui — refresh karein.';
     }
-    console.warn('Auto-load skipped:', err);
+    return;
+  }
+  if(!EMBEDDED_DATA_B64 || !EMBEDDED_DATA_TYPE){
+    if(!allRows.length){
+      $('uploadStatus').textContent = '＋ File Update se Excel upload karein (ya repo mein data.xlsx rakhein)';
+    }
+    return;
+  }
+  try{
+    let wb;
+    if(EMBEDDED_DATA_TYPE === 'csv'){
+      const bin = atob(EMBEDDED_DATA_B64);
+      const bytes = new Uint8Array(bin.length);
+      for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      wb = XLSX.read(new TextDecoder().decode(bytes), { type: 'string' });
+    } else {
+      wb = XLSX.read(EMBEDDED_DATA_B64, { type: 'base64', cellDates: true });
+    }
+    const count = mergeWorkbookRows(wb, 'github');
+    if(count){
+      $('uploadStatus').textContent = `${allRows.length} trips loaded (auto-synced from data file)`;
+    }
+  } catch(err){
+    console.warn('Embedded data error:', err);
   }
 }
 
@@ -798,9 +854,9 @@ function clearData(){
   if(!allRows.length) return;
   if(!confirm('Remove all uploaded data from this browser?')) return;
   allRows = [];
-  localStorage.removeItem(STORAGE_KEY);
+  try{ localStorage.removeItem(STORAGE_KEY); } catch(e){}
   render();
-  $('uploadStatus').textContent = 'All data removed (refresh par GitHub data.xlsx phir load hogi).';
+  $('uploadStatus').textContent = 'All data removed (refresh par GitHub data file phir load hogi).';
 }
 
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -863,7 +919,6 @@ function render(){
   const overallPerf = pct(onTime, total);
   const overallDelayPct = pct(delayed, total);
 
-  // Box 1: Overall Performance Table
   $('overallTable').innerHTML = total ? `
     <tr>
       <td class="num c-blue" style="font-size:13.5px">${total}</td>
@@ -873,7 +928,7 @@ function render(){
       <td class="num c-late">${overallDelayPct}%</td>
       <td class="num"><span class="pill ${overallPerf >= 80 ? 'ok' : 'late'}">${overallPerf}%</span></td>
     </tr>
-  ` : `<tr><td colspan="6" class="empty-cell">Upload Excel file or add data.xlsx on GitHub</td></tr>`;
+  ` : `<tr><td colspan="6" class="empty-cell">Upload Excel file or add data.xlsx in repo</td></tr>`;
 
   const clients = groupStats(allRows, 'client').sort((a,b) => b.total - a.total);
   const branches = groupStats(allRows, 'branch').sort((a,b) => b.total - a.total);
@@ -881,19 +936,15 @@ function render(){
   const vehicles = groupStats(allRows, 'vehicle');
   const routes = groupStats(allRows, 'route');
 
-  // Box 2: Client Wise Table
   $('dashClientCount').textContent = clients.length ? `${clients.length} clients` : '';
   $('dashClientTable').innerHTML = renderPerfRows(clients, 'No client data');
 
-  // Box 3: Branch Wise Table
   $('dashBranchCount').textContent = branches.length ? `${branches.length} branches` : '';
   $('dashBranchTable').innerHTML = renderPerfRows(branches, 'No branch data');
 
-  // Box 4: Foreman Performance Table
   $('dashForemanCount').textContent = foremen.length ? `${foremen.length} foremen` : '';
   $('dashForemanTable').innerHTML = renderPerfRows(foremen, 'No foreman data');
 
-  // Box 5: Top 5 Delay Vehicle Table
   const top5Vehicles = vehicles.filter(v => v.delayed > 0).sort((a,b) => b.delayed - a.delayed || b.delayPct - a.delayPct).slice(0, 5);
   $('topVehicleTable').innerHTML = top5Vehicles.map((v, i) => `
     <tr>
@@ -907,7 +958,6 @@ function render(){
     </tr>
   `).join('') || '<tr><td colspan="7" class="empty-cell">No delayed vehicles</td></tr>';
 
-  // Box 6: Top 3 Delay Route Table
   const top3Routes = routes.filter(r => r.delayed > 0).sort((a,b) => b.delayed - a.delayed || b.delayPct - a.delayPct).slice(0, 3);
   $('topRouteTable').innerHTML = top3Routes.map((r, i) => `
     <tr>
@@ -921,7 +971,6 @@ function render(){
     </tr>
   `).join('') || '<tr><td colspan="7" class="empty-cell">No delayed routes</td></tr>';
 
-  // Sidebar Detailed Tabs
   $('clientCount').textContent = `(${clients.length} clients)`;
   $('clientsTable').innerHTML = renderFullTabRows(clients, 'No data uploaded');
 
@@ -1005,7 +1054,16 @@ document.querySelectorAll('.navitem[data-page]').forEach(el => el.addEventListen
 
 loadLocal();
 render();
-loadFromGitHub();
+loadEmbeddedData();
 </script>
 </body>
 </html>
+"""
+
+final_html = (
+    HTML_TEMPLATE
+    .replace("__EMBEDDED_DATA_B64__", embedded_data_b64)
+    .replace("__EMBEDDED_DATA_TYPE__", embedded_data_type)
+)
+
+components.html(final_html, height=900, scrolling=True)
