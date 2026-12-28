@@ -7,6 +7,7 @@ import tempfile
 import threading
 import xml.etree.ElementTree as ET
 import zipfile
+from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Tuple
 
 import streamlit as st
@@ -126,6 +127,34 @@ CTRL_BRANCH_ALIASES: List[str] = [
     "controlling",
 ]
 
+FINAL_TOUCH_ALIASES: List[str] = [
+    "final touching reporting date and time",
+    "final touching reporting date time",
+    "final touching reporting date",
+    "final touching reported date and time",
+    "final touching reported date time",
+    "final touching reporting",
+    "final touching date and time",
+    "final touching date time",
+    "final touching date",
+    "final touching time",
+    "final touching",
+]
+
+LATE_HRS_ALIASES: List[str] = [
+    "late hrs",
+    "late hr",
+    "late hours",
+    "late hour",
+    "latehrs",
+    "delay hrs",
+    "delay hr",
+    "delay hours",
+    "delay hour",
+    "late time",
+    "late duration",
+]
+
 ALIAS: Dict[str, List[str]] = {
     "client": ["client", "client name", "customer", "customer name", "party", "party name", "account"],
     "branch": [
@@ -159,8 +188,15 @@ ALIAS: Dict[str, List[str]] = {
     "actual": ["actual arrival", "actual time", "arrival time", "ata", "actual delivery"],
     "status": ["trip status", "status"],
     "reason": ["delay reason", "reason", "remarks", "tracking remark", "tracking remarks", "remark"],
-    "late_hrs": ["late hrs", "late hours", "delay hrs", "delay hours"],
+    "late_hrs": LATE_HRS_ALIASES,
     "delay_min": ["delay min", "delay minutes", "delay mins"],
+    "final_touch": FINAL_TOUCH_ALIASES,
+}
+
+BLANK_MARKERS = {"", "-", "--", "---", "na", "n/a", "nan", "nat", "none", "null", "nil", "blank"}
+NOT_REPORTED_MARKERS = BLANK_MARKERS | {
+    "0", "0.0", "00:00", "0:00", "00:00:00",
+    "pending", "not reported", "in transit", "in-transit", "running", "open", "tbd",
 }
 
 DELAY_KEYWORDS = (
@@ -177,13 +213,17 @@ HEADER_HINT_WORDS = {
 }
 
 DATA_DIR = os.path.dirname(os.path.abspath(__file__))
-SCHEMA_VERSION = 2
-SHARED_BACKUP_PATH = os.path.join(tempfile.gettempdir(), "fleet_dashboard_niteshapp_state_v2.json")
+SCHEMA_VERSION = 3
+SHARED_BACKUP_PATH = os.path.join(tempfile.gettempdir(), "fleet_dashboard_niteshapp_state_v3.json")
 STATE_LOCK = threading.Lock()
 
 
 def norm(s: object) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[_-]+", " ", str(s if s is not None else "").strip().lower()))
+
+
+def norm_amp(s: object) -> str:
+    return re.sub(r"\s+", " ", norm(s).replace("&", " and ").replace("/", " "))
 
 
 def find_ctrl_branch_key(keys: List[str]) -> Optional[str]:
@@ -198,6 +238,40 @@ def find_ctrl_branch_key(keys: List[str]) -> Optional[str]:
         for orig, nk in norm_keys:
             if a in nk:
                 return orig
+    return None
+
+
+def find_final_touch_key(keys: List[str]) -> Optional[str]:
+    norm_keys = [(k, norm_amp(k)) for k in keys]
+    for a in FINAL_TOUCH_ALIASES:
+        for orig, nk in norm_keys:
+            if nk == a:
+                return orig
+    for a in FINAL_TOUCH_ALIASES:
+        for orig, nk in norm_keys:
+            if a in nk:
+                return orig
+    return None
+
+
+def find_late_hrs_key(keys: List[str]) -> Optional[str]:
+    skip_words = ("reason", "remark", "flag", "status")
+    norm_keys = [(k, norm(k)) for k in keys]
+    for a in LATE_HRS_ALIASES:
+        for orig, nk in norm_keys:
+            if any(sw in nk for sw in skip_words):
+                continue
+            if nk == a:
+                return orig
+    for a in LATE_HRS_ALIASES:
+        for orig, nk in norm_keys:
+            if any(sw in nk for sw in skip_words):
+                continue
+            if a in nk:
+                return orig
+    for orig, nk in norm_keys:
+        if nk == "late":
+            return orig
     return None
 
 
@@ -282,10 +356,30 @@ def delay_minutes(planned: Optional[int], actual: Optional[int]) -> Optional[int
     return diff if diff > 0 else 0
 
 
-def check_delayed(delay: Optional[int], status: str, reason: str, late_hrs: Optional[float]) -> bool:
+def is_final_touch_reported(raw_val: str) -> bool:
+    s = str(raw_val if raw_val is not None else "").strip()
+    return s.lower() not in NOT_REPORTED_MARKERS
+
+
+def is_late_hrs_delayed(raw_val: str) -> bool:
+    s = str(raw_val if raw_val is not None else "").strip()
+    low = s.lower()
+    if low in BLANK_MARKERS:
+        return False
+    if re.fullmatch(r"[-+]?0+(?:\.0+)?(?:\s*(?:hrs?|hours?|mins?|minutes?|h|m))?", low):
+        return False
+    if re.fullmatch(r"[-+]?0{1,2}:0{2}(?::0{2})?", low):
+        return False
+    # Early arrival (negative late hours) counts as On-Time
+    if re.fullmatch(r"-\d+(?:\.\d+)?(?:\s*(?:hrs?|hours?|mins?|minutes?|h|m))?", low):
+        return False
+    if re.fullmatch(r"-\d+:\d{2}(?::\d{2})?", low):
+        return False
+    return True
+
+
+def check_fallback_delayed(delay: Optional[int], status: str, reason: str) -> bool:
     if delay is not None and delay > 0:
-        return True
-    if late_hrs is not None and late_hrs > 0:
         return True
     txt = f"{status} {reason}".lower()
     return any(k in txt for k in DELAY_KEYWORDS)
@@ -303,6 +397,76 @@ def _col_letter_to_idx(ref: str, fallback: int) -> int:
     for ch in letters.upper():
         idx = idx * 26 + (ord(ch) - 64)
     return max(0, idx - 1)
+
+
+def _classify_num_fmt(fmt_id: int, custom_fmts: Dict[int, str]) -> str:
+    if fmt_id in {14, 15, 16, 17, 27, 28, 29, 30, 31, 34, 36, 50, 51, 52, 53, 54, 55, 56, 57, 58}:
+        return "date"
+    if fmt_id in {18, 19, 20, 21, 32, 33, 35, 45, 46, 47}:
+        return "time"
+    if fmt_id == 22:
+        return "datetime"
+    code = custom_fmts.get(fmt_id, "")
+    if not code:
+        return "number"
+    first_section = code.split(";", 1)[0].lower()
+    cleaned = re.sub(r'"[^"]*"', "", first_section)
+    cleaned = re.sub(r"\\.", "", cleaned)
+    cleaned = re.sub(
+        r"\[[^\]]*\]",
+        lambda m: m.group(0) if re.fullmatch(r"\[(?:h+|m+|s+)\]", m.group(0)) else "",
+        cleaned,
+    )
+    has_date = bool(re.search(r"[yd]", cleaned))
+    has_time = bool(re.search(r"(?:h|s|am/pm|\[h+\]|\[m+\])", cleaned))
+    if has_date and has_time:
+        return "datetime"
+    if has_date:
+        return "date"
+    if has_time:
+        return "time"
+    return "number"
+
+
+def _format_excel_num(val_float: float, fmt_kind: str) -> str:
+    if fmt_kind == "time":
+        total_mins = round(abs(val_float) * 1440)
+        sign = "-" if val_float < 0 else ""
+        return f"{sign}{total_mins // 60:02d}:{total_mins % 60:02d}"
+    if fmt_kind in ("date", "datetime") and 1 <= val_float <= 90000:
+        total_secs = round(val_float * 86400)
+        dt = datetime(1899, 12, 30) + timedelta(seconds=total_secs)
+        if fmt_kind == "datetime" and (total_secs % 86400 != 0):
+            return dt.strftime("%d-%m-%Y %H:%M")
+        return dt.strftime("%d-%m-%Y")
+    if abs(val_float - round(val_float)) < 1e-9:
+        return str(int(round(val_float)))
+    return f"{val_float:.4f}".rstrip("0").rstrip(".")
+
+
+def _parse_styles(zf: zipfile.ZipFile, names_map: Dict[str, str]) -> Tuple[Dict[int, str], List[int]]:
+    custom_fmts: Dict[int, str] = {}
+    cell_xfs: List[int] = []
+    if "xl/styles.xml" not in names_map:
+        return custom_fmts, cell_xfs
+    try:
+        sroot = ET.fromstring(zf.read(names_map["xl/styles.xml"]))
+        for elem in sroot:
+            etag = _local_tag(elem.tag)
+            if etag == "numFmts":
+                for nf in elem:
+                    if _local_tag(nf.tag) == "numFmt":
+                        fid = nf.attrib.get("numFmtId", "")
+                        if fid.isdigit():
+                            custom_fmts[int(fid)] = nf.attrib.get("formatCode", "")
+            elif etag == "cellXfs":
+                for xf in elem:
+                    if _local_tag(xf.tag) == "xf":
+                        fid = xf.attrib.get("numFmtId", "0")
+                        cell_xfs.append(int(fid) if fid.isdigit() else 0)
+    except Exception:
+        return {}, []
+    return custom_fmts, cell_xfs
 
 
 def _rows_to_dicts(grid: List[List[str]]) -> List[Dict[str, str]]:
@@ -346,6 +510,7 @@ def parse_xlsx_stdlib(data: bytes) -> List[Dict[str, str]]:
     all_dicts: List[Dict[str, str]] = []
     with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
         names_map = {n.lower(): n for n in zf.namelist()}
+        custom_fmts, cell_xfs = _parse_styles(zf, names_map)
 
         shared_strings: List[str] = []
         if "xl/sharedstrings.xml" in names_map:
@@ -386,6 +551,7 @@ def parse_xlsx_stdlib(data: bytes) -> List[Dict[str, str]]:
                     col_i = _col_letter_to_idx(c.attrib.get("r", ""), next_col)
                     next_col = col_i + 1
                     ctype = c.attrib.get("t", "")
+                    style_attr = c.attrib.get("s", "")
                     val_text = ""
                     if ctype == "inlineStr":
                         for sub in c.iter():
@@ -404,6 +570,18 @@ def parse_xlsx_stdlib(data: bytes) -> List[Dict[str, str]]:
                                 val_text = ""
                         elif ctype == "b":
                             val_text = "TRUE" if v_raw == "1" else "FALSE"
+                        elif ctype in ("", "n") and v_raw != "":
+                            try:
+                                num_val = float(v_raw)
+                                fmt_id = 0
+                                if style_attr.isdigit():
+                                    s_idx = int(style_attr)
+                                    if 0 <= s_idx < len(cell_xfs):
+                                        fmt_id = cell_xfs[s_idx]
+                                fmt_kind = _classify_num_fmt(fmt_id, custom_fmts)
+                                val_text = _format_excel_num(num_val, fmt_kind)
+                            except ValueError:
+                                val_text = v_raw
                         else:
                             val_text = v_raw
                     cell_map[col_i] = val_text
@@ -473,6 +651,7 @@ def parse_file_bytes(data: bytes, filename: str) -> Tuple[List[Dict[str, object]
 def clean_rows(raw: List[Dict[str, str]]) -> List[Dict[str, object]]:
     out: List[Dict[str, object]] = []
     for x in raw:
+        keys = list(x.keys())
         planned = parse_time(get_val(x, "planned"))
         actual = parse_time(get_val(x, "actual"))
         status = get_val(x, "status")
@@ -480,21 +659,37 @@ def clean_rows(raw: List[Dict[str, str]]) -> List[Dict[str, object]]:
         from_val = get_val(x, "from")
         to_val = get_val(x, "to")
         route_val = get_val(x, "route") or (f"{from_val} → {to_val}" if from_val and to_val else "Unknown")
-        late_hrs_num = parse_positive_num(get_val(x, "late_hrs"))
+
+        # 1. Trip Closed vs In-Transit: strictly from Final Touching Reporting Date & Time
+        ft_key = find_final_touch_key(keys)
+        if ft_key is not None:
+            raw_ft = str(x.get(ft_key) or "").strip()
+            is_closed = is_final_touch_reported(raw_ft)
+            final_touching = raw_ft if is_closed else ""
+        else:
+            final_touching = ""
+            is_closed = bool(re.search(r"complete|closed|delivered|reported", status, re.I))
+
+        # 2. On-Time vs Delay: strictly from Late Hrs column when present
+        late_key = find_late_hrs_key(keys)
         delay_min_num = parse_positive_num(get_val(x, "delay_min"))
+        if late_key is not None:
+            raw_late = str(x.get(late_key) or "").strip()
+            is_delayed = is_late_hrs_delayed(raw_late)
+            late_hrs_display = raw_late if is_delayed else ""
+            delay = None
+        else:
+            delay = delay_minutes(planned, actual)
+            if delay is None and delay_min_num is not None:
+                delay = round(delay_min_num)
+            is_delayed = check_fallback_delayed(delay, status, reason)
+            late_hrs_display = f"{delay} min" if (is_delayed and delay) else ""
 
-        delay = delay_minutes(planned, actual)
-        if delay is None and delay_min_num is not None:
-            delay = round(delay_min_num)
-        elif delay is None and late_hrs_num is not None:
-            delay = round(late_hrs_num * 60)
-
-        is_delayed = check_delayed(delay, status, reason, late_hrs_num)
         trip_id = get_val(x, "tripId")
         client = get_val(x, "client") or "Unknown"
 
-        # Branch = Controlling Staff Name (if that column exists in the sheet)
-        ctrl_key = find_ctrl_branch_key(list(x.keys()))
+        # 3. Branch = Controlling Staff Name
+        ctrl_key = find_ctrl_branch_key(keys)
         if ctrl_key is not None:
             raw_ctrl = x.get(ctrl_key)
             branch = (str(raw_ctrl).strip() if raw_ctrl is not None else "") or "Unassigned"
@@ -505,12 +700,7 @@ def clean_rows(raw: List[Dict[str, str]]) -> List[Dict[str, object]]:
         vehicle = (get_val(x, "vehicle") or "Unassigned").upper()
 
         if trip_id or client != "Unknown" or vehicle != "UNASSIGNED" or route_val != "Unknown":
-            delay_label = reason
-            if not delay_label and late_hrs_num:
-                delay_label = f"{late_hrs_num:g} hrs"
-            elif not delay_label and delay:
-                delay_label = f"{delay} min"
-
+            delay_label = reason or late_hrs_display or ("Delayed" if is_delayed else "")
             out.append(
                 {
                     "tripId": trip_id,
@@ -520,8 +710,11 @@ def clean_rows(raw: List[Dict[str, str]]) -> List[Dict[str, object]]:
                     "route": route_val,
                     "vehicle": vehicle,
                     "status": status,
-                    "reason": delay_label or ("Delayed" if is_delayed else ""),
+                    "finalTouching": final_touching,
+                    "lateHrs": late_hrs_display,
+                    "reason": delay_label,
                     "delay": delay,
+                    "isClosed": is_closed,
                     "isDelayed": is_delayed,
                 }
             )
@@ -534,7 +727,7 @@ def key_of(r: Dict[str, object]) -> str:
         return f"ID:{tid}"
     return (
         f"ROW:{r.get('client','')}|{r.get('branch','')}|{r.get('route','')}"
-        f"|{r.get('vehicle','')}|{r.get('foreman','')}|{r.get('reason','')}"
+        f"|{r.get('vehicle','')}|{r.get('foreman','')}|{r.get('finalTouching','')}|{r.get('lateHrs','')}"
     )
 
 
@@ -659,8 +852,8 @@ has_data = bool(shared_state.get("rows"))
 
 with st.expander("📁 File Update / Sync (Laptop ↔ Mobile)", expanded=not has_data):
     st.caption(
-        "Yahan Excel/CSV upload karne par wahi data laptop aur mobile dono par dikhega. "
-        "Branch Performance automatically 'Controlling Staff Name' column se calculate hoti hai."
+        "Trip Closed = Final Touching Reporting Date & Time mention | In-Transit = blank | "
+        "Delay = Late Hrs non-blank | Branch = Controlling Staff Name."
     )
     uploaded_files = st.file_uploader(
         "Upload 1 ya multiple Excel / CSV files",
@@ -754,6 +947,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   --shadow:0 10px 28px -12px rgba(23,35,59,0.16), inset 0 1px 0 rgba(255,255,255,0.92);
   --red:#c43e35;
   --green:#0f7651;
+  --amber:#b45309;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;width:100%;min-height:100%;overflow-x:hidden}
@@ -835,13 +1029,13 @@ body{
 }
 @keyframes rippleAnim{to{transform:scale(4);opacity:0}}
 @keyframes panelReveal{
-  0%{opacity:0;transform:translateY(12px) scale(0.992)}
+  0%{opacity:0;transform:translateY(10px) scale(0.994)}
   100%{opacity:1;transform:translateY(0) scale(1)}
 }
-.page-animate{animation:panelReveal 0.36s cubic-bezier(0.22,1,0.36,1)}
+.page-animate{animation:panelReveal 0.32s cubic-bezier(0.22,1,0.36,1)}
 
 .main{flex:1;min-width:0;padding:24px 28px 34px}
-.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
 h1{font-size:24px;margin:0;letter-spacing:-0.3px}
 .status-msg{font-size:11.5px;color:var(--green);font-weight:600;margin-top:4px;line-height:1.35}
 .status-msg.err{color:var(--red)}
@@ -858,6 +1052,86 @@ h1{font-size:24px;margin:0;letter-spacing:-0.3px}
   transition:transform 0.22s ease, box-shadow 0.22s ease;
 }
 .card:hover{transform:translateY(-2px);box-shadow:0 16px 30px -14px rgba(37,99,235,0.2), inset 0 1px 0 rgba(255,255,255,0.95)}
+
+/* ---------- Trip Closed / In-Transit / Delay Closed Dropdown Box ---------- */
+.status-outer{margin-bottom:16px}
+.status-outer:hover{transform:none}
+.status-grid{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:12px;
+}
+.box-closed{grid-column:1;grid-row:1}
+.box-transit{grid-column:2;grid-row:1}
+.box-delay{grid-column:3;grid-row:1}
+
+.status-box{
+  width:100%;
+  text-align:left;
+  font-family:inherit;
+  cursor:pointer;
+  touch-action:manipulation;
+  background:rgba(255,255,255,0.72);
+  border:1.5px solid rgba(203,213,225,0.65);
+  border-radius:14px;
+  padding:14px 16px;
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  transition:transform 0.2s ease, box-shadow 0.22s ease, border-color 0.2s ease, background 0.2s ease;
+  box-shadow:0 6px 18px -10px rgba(15,23,42,0.14);
+}
+.status-box:hover{transform:translateY(-2px);background:rgba(255,255,255,0.92)}
+.status-box:active{transform:scale(0.98)}
+
+.box-closed{border-left:4px solid var(--green)}
+.box-transit{border-left:4px solid var(--amber)}
+.box-delay{border-left:4px solid var(--red)}
+
+.box-closed.open{border-color:rgba(15,118,81,0.55);background:rgba(236,253,245,0.92);box-shadow:0 12px 24px -12px rgba(15,118,81,0.3)}
+.box-transit.open{border-color:rgba(180,83,9,0.55);background:rgba(255,251,235,0.94);box-shadow:0 12px 24px -12px rgba(180,83,9,0.28)}
+.box-delay.open{border-color:rgba(196,62,53,0.55);background:rgba(254,242,242,0.94);box-shadow:0 12px 24px -12px rgba(196,62,53,0.28)}
+
+.s-head{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%}
+.s-title{font-size:12.5px;font-weight:800;color:var(--ink)}
+.s-mid{display:flex;align-items:baseline;gap:8px;width:100%}
+.s-val{font-size:26px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.box-closed .s-val{color:var(--green)}
+.box-transit .s-val{color:var(--amber)}
+.box-delay .s-val{color:var(--red)}
+.s-pct{font-size:11.5px;font-weight:700;color:var(--muted)}
+
+.s-foot{
+  display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;
+  font-size:10.5px;font-weight:700;color:var(--muted);padding-top:6px;border-top:1px solid rgba(148,163,184,0.25);
+}
+.s-toggle{
+  display:inline-flex;align-items:center;gap:4px;
+  padding:2px 8px;border-radius:999px;background:rgba(15,23,42,0.06);color:#334155;font-size:10px;font-weight:800;
+}
+.status-box.open .s-toggle{background:rgba(37,99,235,0.14);color:var(--blue)}
+.s-caret{display:inline-block;transition:transform 0.24s ease;font-size:9px}
+.status-box.open .s-caret{transform:rotate(180deg)}
+
+/* Dropdown Table Drawer */
+.status-dd{
+  grid-column:1 / -1;
+  grid-row:2;
+  background:rgba(255,255,255,0.78);
+  border:1px solid rgba(203,213,225,0.7);
+  border-radius:12px;
+  padding:12px 13px;
+  margin-top:2px;
+}
+.dd-head{
+  display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;
+}
+.dd-title{font-size:12.5px;font-weight:800;color:var(--ink)}
+.dd-close{
+  border:1px solid rgba(148,163,184,0.4);background:rgba(241,245,249,0.92);color:#334155;
+  border-radius:8px;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;
+}
+.dd-close:hover{background:#e2e8f0}
 
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
 .section-title{font-size:13.5px;font-weight:800;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--ink)}
@@ -880,7 +1154,7 @@ tbody tr:last-child td{border-bottom:none}
 tbody tr:hover{background:rgba(37,99,235,0.06)}
 
 td.col-name, th.col-name{
-  white-space:normal;word-break:break-word;overflow-wrap:anywhere;line-height:1.28;min-width:115px;max-width:210px;
+  white-space:normal;word-break:break-word;overflow-wrap:anywhere;line-height:1.28;min-width:110px;max-width:205px;
 }
 .num{text-align:center;font-variant-numeric:tabular-nums}
 .c-ok{color:var(--green);font-weight:700}
@@ -889,8 +1163,10 @@ td.col-name, th.col-name{
 
 .pill{display:inline-flex;align-items:center;justify-content:center;padding:3px 8px;border-radius:20px;font-weight:800;font-size:10.5px;white-space:nowrap}
 .ok{background:rgba(21,154,104,0.14);color:var(--green)}
+.amber{background:rgba(217,119,6,0.14);color:var(--amber)}
 .late{background:rgba(229,72,77,0.14);color:var(--red)}
 .empty-cell{text-align:center;color:#64748b;padding:18px 10px;font-size:12px}
+.dd-note{font-size:10.5px;color:var(--muted);margin-top:6px;text-align:right}
 .hidden{display:none!important}
 
 @media(max-width:1080px){.grid2{grid-template-columns:1fr}}
@@ -921,6 +1197,14 @@ td.col-name, th.col-name{
   .top{margin-bottom:14px}
   h1{font-size:20px}
   .status-msg{font-size:11px;margin-top:2px}
+
+  /* On phone, each dropdown opens directly beneath its own box */
+  .status-grid{display:flex;flex-direction:column;gap:9px}
+  .status-box{padding:12px 13px}
+  .status-box:hover{transform:none}
+  .s-val{font-size:22px}
+  .status-dd{grid-column:auto;grid-row:auto;padding:10px 9px;margin-top:-2px}
+
   .grid2{gap:12px;margin-bottom:12px}
   .card{padding:13px 11px;border-radius:14px}
   .card:hover{transform:none}
@@ -963,8 +1247,141 @@ td.col-name, th.col-name{
     </div>
   </div>
 
-  <!-- MAIN DASHBOARD: 6 Separate Glass Boxes in Table Format -->
+  <!-- MAIN DASHBOARD -->
   <section id="dashboard">
+    <!-- NEW: Trip Closed / In-Transit / Delay Closed with Click-to-Toggle Dropdowns -->
+    <div class="card status-outer">
+      <h3 class="section-title">Trip Status Summary <span class="badge-count">Click box to view / hide trips</span></h3>
+      <div class="status-grid">
+        <!-- Box 1: Trip Closed -->
+        <button type="button" class="status-box box-closed" data-box="closed" aria-expanded="false">
+          <div class="s-head">
+            <span class="s-title">✅ Trip Closed</span>
+            <span class="pill ok" id="closedPctPill">0%</span>
+          </div>
+          <div class="s-mid">
+            <span class="s-val" id="closedCount">0</span>
+            <span class="s-pct">of total trips</span>
+          </div>
+          <div class="s-foot">
+            <span>Final Touching Mentioned</span>
+            <span class="s-toggle"><span class="s-toggle-txt">View</span> <span class="s-caret">▼</span></span>
+          </div>
+        </button>
+        <div class="status-dd hidden" id="dd-closed">
+          <div class="dd-head">
+            <span class="dd-title" id="dd-closed-title">Trip Closed Details</span>
+            <button type="button" class="dd-close" data-close="closed">Hide ▲</button>
+          </div>
+          <div class="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th class="num">#</th>
+                  <th>Trip ID</th>
+                  <th>Vehicle No</th>
+                  <th class="col-name">Client</th>
+                  <th class="col-name">Branch</th>
+                  <th class="col-name">Foreman</th>
+                  <th class="col-name">Route</th>
+                  <th class="col-name">Final Touching</th>
+                  <th class="num">Late Hrs</th>
+                  <th class="col-name">Remarks</th>
+                </tr>
+              </thead>
+              <tbody id="dd-closed-body"></tbody>
+            </table>
+          </div>
+          <div class="dd-note" id="dd-closed-note"></div>
+        </div>
+
+        <!-- Box 2: In-Transit -->
+        <button type="button" class="status-box box-transit" data-box="transit" aria-expanded="false">
+          <div class="s-head">
+            <span class="s-title">🚚 In-Transit</span>
+            <span class="pill amber" id="transitPctPill">0%</span>
+          </div>
+          <div class="s-mid">
+            <span class="s-val" id="transitCount">0</span>
+            <span class="s-pct">of total trips</span>
+          </div>
+          <div class="s-foot">
+            <span>Final Touching Not Mentioned</span>
+            <span class="s-toggle"><span class="s-toggle-txt">View</span> <span class="s-caret">▼</span></span>
+          </div>
+        </button>
+        <div class="status-dd hidden" id="dd-transit">
+          <div class="dd-head">
+            <span class="dd-title" id="dd-transit-title">In-Transit Details</span>
+            <button type="button" class="dd-close" data-close="transit">Hide ▲</button>
+          </div>
+          <div class="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th class="num">#</th>
+                  <th>Trip ID</th>
+                  <th>Vehicle No</th>
+                  <th class="col-name">Client</th>
+                  <th class="col-name">Branch</th>
+                  <th class="col-name">Foreman</th>
+                  <th class="col-name">Route</th>
+                  <th class="col-name">Final Touching</th>
+                  <th class="num">Late Hrs</th>
+                  <th class="col-name">Remarks</th>
+                </tr>
+              </thead>
+              <tbody id="dd-transit-body"></tbody>
+            </table>
+          </div>
+          <div class="dd-note" id="dd-transit-note"></div>
+        </div>
+
+        <!-- Box 3: Delay Closed -->
+        <button type="button" class="status-box box-delay" data-box="delay" aria-expanded="false">
+          <div class="s-head">
+            <span class="s-title">⚠️ Delay Closed</span>
+            <span class="pill late" id="delayClosedPctPill">0%</span>
+          </div>
+          <div class="s-mid">
+            <span class="s-val" id="delayClosedCount">0</span>
+            <span class="s-pct" id="delayClosedSub">of closed trips</span>
+          </div>
+          <div class="s-foot">
+            <span>Closed &amp; Late Hrs Filled</span>
+            <span class="s-toggle"><span class="s-toggle-txt">View</span> <span class="s-caret">▼</span></span>
+          </div>
+        </button>
+        <div class="status-dd hidden" id="dd-delay">
+          <div class="dd-head">
+            <span class="dd-title" id="dd-delay-title">Delay Closed Details</span>
+            <button type="button" class="dd-close" data-close="delay">Hide ▲</button>
+          </div>
+          <div class="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th class="num">#</th>
+                  <th>Trip ID</th>
+                  <th>Vehicle No</th>
+                  <th class="col-name">Client</th>
+                  <th class="col-name">Branch</th>
+                  <th class="col-name">Foreman</th>
+                  <th class="col-name">Route</th>
+                  <th class="col-name">Final Touching</th>
+                  <th class="num">Late Hrs</th>
+                  <th class="col-name">Remarks</th>
+                </tr>
+              </thead>
+              <tbody id="dd-delay-body"></tbody>
+            </table>
+          </div>
+          <div class="dd-note" id="dd-delay-note"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Existing 6 Glass Boxes in Table Format -->
     <div class="grid2">
       <div class="card">
         <h3 class="section-title">Overall Performance</h3>
@@ -1115,7 +1532,7 @@ td.col-name, th.col-name{
     <h3 class="section-title">Delay Report <span class="badge-count" id="delayCount"></span></h3>
     <div class="tablewrap tall">
       <table>
-        <thead><tr><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th><th>Delay / Reason</th></tr></thead>
+        <thead><tr><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th><th>Status</th><th class="col-name">Final Touching</th><th class="num">Late Hrs</th><th class="col-name">Remarks</th></tr></thead>
         <tbody id="delaysTable"></tbody>
       </table>
     </div>
@@ -1149,6 +1566,7 @@ td.col-name, th.col-name{
 const allRows = __INITIAL_ROWS_JSON__;
 const STATUS_TEXT = __INITIAL_STATUS_JSON__;
 const STATUS_IS_ERR = __INITIAL_STATUS_ERR__;
+const MAX_DD_ROWS = 1000;
 
 const $ = id => document.getElementById(id);
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -1203,13 +1621,94 @@ function renderFullTabRows(items, emptyMsg){
   `).join('');
 }
 
+function renderStatusDropdown(prefix, title, items, emptyMsg){
+  $(`dd-${prefix}-title`).textContent = `${title} (${items.length} trips)`;
+  if(!items.length){
+    $(`dd-${prefix}-body`).innerHTML = `<tr><td colspan="10" class="empty-cell">${emptyMsg}</td></tr>`;
+    $(`dd-${prefix}-note`).textContent = '';
+    return;
+  }
+  const shown = items.slice(0, MAX_DD_ROWS);
+  $(`dd-${prefix}-body`).innerHTML = shown.map((r, i) => `
+    <tr>
+      <td class="num">${i+1}</td>
+      <td>${esc(r.tripId || '-')}</td>
+      <td><b>${esc(r.vehicle)}</b></td>
+      <td class="col-name">${esc(r.client)}</td>
+      <td class="col-name">${esc(r.branch)}</td>
+      <td class="col-name">${esc(r.foreman)}</td>
+      <td class="col-name">${esc(r.route)}</td>
+      <td class="col-name">${r.finalTouching ? esc(r.finalTouching) : '<span class="pill amber">Pending</span>'}</td>
+      <td class="num">${r.isDelayed ? `<span class="pill late">${esc(r.lateHrs || 'Delayed')}</span>` : '<span class="pill ok">On-Time</span>'}</td>
+      <td class="col-name">${esc(r.reason || '-')}</td>
+    </tr>
+  `).join('');
+  $(`dd-${prefix}-note`).textContent = items.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${items.length} trips` : '';
+}
+
+function triggerAnim(el){
+  el.classList.remove('page-animate');
+  void el.offsetWidth;
+  el.classList.add('page-animate');
+}
+
+function setStatusBoxOpen(boxKey){
+  document.querySelectorAll('.status-box').forEach(btn => {
+    const isTarget = btn.dataset.box === boxKey;
+    btn.classList.toggle('open', isTarget);
+    btn.setAttribute('aria-expanded', isTarget ? 'true' : 'false');
+    const txt = btn.querySelector('.s-toggle-txt');
+    if(txt) txt.textContent = isTarget ? 'Hide' : 'View';
+  });
+  ['closed', 'transit', 'delay'].forEach(k => {
+    const dd = $(`dd-${k}`);
+    if(k === boxKey){
+      dd.classList.remove('hidden');
+      triggerAnim(dd);
+    } else {
+      dd.classList.add('hidden');
+    }
+  });
+}
+
+document.querySelectorAll('.status-box').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const isOpen = btn.classList.contains('open');
+    setStatusBoxOpen(isOpen ? null : btn.dataset.box);
+  });
+});
+
+document.querySelectorAll('.dd-close').forEach(btn => {
+  btn.addEventListener('click', () => setStatusBoxOpen(null));
+});
+
 function render(){
   const statusEl = $('uploadStatus');
   statusEl.textContent = STATUS_TEXT;
   statusEl.classList.toggle('err', STATUS_IS_ERR);
 
   const total = allRows.length;
+  const closedTrips = allRows.filter(r => r.isClosed);
+  const transitTrips = allRows.filter(r => !r.isClosed);
+  const delayClosedTrips = closedTrips.filter(r => r.isDelayed);
   const delayedTrips = allRows.filter(r => r.isDelayed);
+
+  // Top 3 Status Summary Boxes
+  $('closedCount').textContent = closedTrips.length;
+  $('closedPctPill').textContent = `${pct(closedTrips.length, total)}%`;
+
+  $('transitCount').textContent = transitTrips.length;
+  $('transitPctPill').textContent = `${pct(transitTrips.length, total)}%`;
+
+  $('delayClosedCount').textContent = delayClosedTrips.length;
+  $('delayClosedPctPill').textContent = `${pct(delayClosedTrips.length, closedTrips.length)}%`;
+  $('delayClosedSub').textContent = closedTrips.length ? `of ${closedTrips.length} closed trips` : 'of closed trips';
+
+  renderStatusDropdown('closed', 'Trip Closed', closedTrips, 'No closed trips found');
+  renderStatusDropdown('transit', 'In-Transit Vehicles', transitTrips, 'No in-transit vehicles');
+  renderStatusDropdown('delay', 'Delay Closed Trips', delayClosedTrips, 'No delayed closed trips');
+
+  // Overall Performance (based on Late Hrs rule)
   const delayed = delayedTrips.length;
   const onTime = Math.max(0, total - delayed);
   const overallPerf = pct(onTime, total);
@@ -1274,7 +1773,7 @@ function render(){
   $('branchesTable').innerHTML = renderFullTabRows(branches, 'No data uploaded');
 
   $('delayCount').textContent = `(${delayedTrips.length} delayed trips)`;
-  $('delaysTable').innerHTML = delayedTrips.slice(0, 1000).map(r => `
+  $('delaysTable').innerHTML = delayedTrips.slice(0, MAX_DD_ROWS).map(r => `
     <tr>
       <td>${esc(r.tripId || '-')}</td>
       <td><b>${esc(r.vehicle)}</b></td>
@@ -1282,9 +1781,12 @@ function render(){
       <td class="col-name">${esc(r.branch)}</td>
       <td class="col-name">${esc(r.foreman)}</td>
       <td class="col-name">${esc(r.route)}</td>
-      <td><span class="pill late">${esc(r.reason || (r.delay ? r.delay + ' min' : 'Delayed'))}</span></td>
+      <td><span class="pill ${r.isClosed ? 'ok' : 'amber'}">${r.isClosed ? 'Closed' : 'In-Transit'}</span></td>
+      <td class="col-name">${r.finalTouching ? esc(r.finalTouching) : '-'}</td>
+      <td class="num"><span class="pill late">${esc(r.lateHrs || 'Delayed')}</span></td>
+      <td class="col-name">${esc(r.reason || '-')}</td>
     </tr>
-  `).join('') || '<tr><td colspan="7" class="empty-cell">No delayed trips</td></tr>';
+  `).join('') || '<tr><td colspan="10" class="empty-cell">No delayed trips</td></tr>';
 
   const allRoutesSorted = [...routes].sort((a,b) => b.total - a.total);
   $('routeCount').textContent = `(${allRoutesSorted.length} routes)`;
@@ -1293,12 +1795,6 @@ function render(){
   const allVehiclesSorted = [...vehicles].sort((a,b) => b.total - a.total);
   $('vehicleCount').textContent = `(${allVehiclesSorted.length} vehicles)`;
   $('utilisationTable').innerHTML = renderFullTabRows(allVehiclesSorted, 'No data uploaded');
-}
-
-function triggerAnim(el){
-  el.classList.remove('page-animate');
-  void el.offsetWidth;
-  el.classList.add('page-animate');
 }
 
 const sectionMap = {
@@ -1360,4 +1856,4 @@ final_html = (
     .replace("__INITIAL_STATUS_ERR__", status_is_err_json)
 )
 
-components.html(final_html, height=960, scrolling=True)
+components.html(final_html, height=1050, scrolling=True)
