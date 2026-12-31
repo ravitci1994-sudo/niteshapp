@@ -222,8 +222,8 @@ HEADER_HINT_WORDS = {
 }
 
 DATA_DIR = os.path.dirname(os.path.abspath(__file__))
-SCHEMA_VERSION = 4
-SHARED_BACKUP_PATH = os.path.join(tempfile.gettempdir(), "fleet_dashboard_niteshapp_state_v4.json")
+SCHEMA_VERSION = 5
+SHARED_BACKUP_PATH = os.path.join(tempfile.gettempdir(), "fleet_dashboard_niteshapp_state_v5.json")
 STATE_LOCK = threading.Lock()
 
 
@@ -414,10 +414,8 @@ def is_late_hrs_delayed(raw_val: str) -> bool:
         return False
     if low in {"on time", "ontime", "on-time", "no delay", "no", "ok", "nil", "zero"}:
         return False
-    # Early arrival (negative late hrs) counts as On-Time
     if low.startswith("-") and re.search(r"\d", low):
         return False
-    # HH:MM or HH:MM:SS (supports [h]:mm like 28:15 and Excel 1900-01-xx prefixes)
     tm = re.search(r"(\d+):(\d{2})(?::(\d{2}))?", low)
     if tm:
         h, m, sec = int(tm.group(1)), int(tm.group(2)), int(tm.group(3) or 0)
@@ -426,7 +424,6 @@ def is_late_hrs_delayed(raw_val: str) -> bool:
             day_num = int(dm.group(3))
             return (day_num > 0) or (h > 0 or m > 0 or sec > 0)
         return (h > 0) or (m > 0) or (sec > 0)
-    # Numeric hours / minutes / day strings (e.g. "2", "1.5", "2 hrs", "45 min")
     nums = re.findall(r"\d+(?:\.\d+)?", low.replace(",", ""))
     if nums:
         return any(float(n) > 0 for n in nums)
@@ -702,13 +699,21 @@ def parse_file_bytes(
 
     cleaned, meta = clean_rows(raw_dicts)
     if not cleaned:
-        return [], f"{filename} mein valid trip rows nahi mile.", meta
+        skipped = int(meta.get("skipped_transit", "0") or 0)
+        if skipped > 0:
+            return (
+                [],
+                f"{filename}: sabhi {skipped} rows In-Transit hain (Final Touching date/time mention nahi hai), isliye exclude ki gayi.",
+                meta,
+            )
+        return [], f"{filename} mein valid closed trip rows nahi mile.", meta
     return cleaned, None, meta
 
 
 def clean_rows(raw: List[Dict[str, str]]) -> Tuple[List[Dict[str, object]], Dict[str, str]]:
     out: List[Dict[str, object]] = []
-    meta: Dict[str, str] = {"branch": "", "final_touch": "", "late_hrs": ""}
+    skipped_transit = 0
+    meta: Dict[str, str] = {"branch": "", "final_touch": "", "late_hrs": "", "skipped_transit": "0"}
     if raw:
         sample_keys = list(raw[0].keys())
         meta["branch"] = find_ctrl_branch_key(sample_keys) or ""
@@ -717,15 +722,19 @@ def clean_rows(raw: List[Dict[str, str]]) -> Tuple[List[Dict[str, object]], Dict
 
     for x in raw:
         keys = list(x.keys())
-        planned = parse_time(get_val(x, "planned"))
-        actual = parse_time(get_val(x, "actual"))
-        status = get_val(x, "status")
-        reason = get_val(x, "reason")
+        trip_id = get_val(x, "tripId")
+        client = get_val(x, "client") or "Unknown"
         from_val = get_val(x, "from")
         to_val = get_val(x, "to")
         route_val = get_val(x, "route") or (f"{from_val} → {to_val}" if from_val and to_val else "Unknown")
+        vehicle = (get_val(x, "vehicle") or "Unassigned").upper()
 
-        # Rule 1: Trip Closed vs In-Transit (Final Touching Reporting Date & Time)
+        if not (trip_id or client != "Unknown" or vehicle != "UNASSIGNED" or route_val != "Unknown"):
+            continue
+
+        status = get_val(x, "status")
+
+        # Rule 1: Keep ONLY Trip Closed rows (exclude In-Transit completely)
         ft_key = find_final_touch_key(keys)
         if ft_key is not None:
             raw_ft = normalize_ft_display(x.get(ft_key, ""))
@@ -735,24 +744,29 @@ def clean_rows(raw: List[Dict[str, str]]) -> Tuple[List[Dict[str, object]], Dict
             final_touching = ""
             is_closed = bool(re.search(r"complete|closed|delivered|reported", status, re.I))
 
-        # Rule 2: Delay Trip ONLY when Final Touching is mentioned AND Late Hrs time is mentioned
+        if not is_closed:
+            skipped_transit += 1
+            continue
+
+        planned = parse_time(get_val(x, "planned"))
+        actual = parse_time(get_val(x, "actual"))
+        reason = get_val(x, "reason")
+
+        # Rule 2: Delay Trip when Late Hrs time is mentioned (blank/0/negative = On-Time)
         late_key = find_late_hrs_key(keys)
         delay_min_num = parse_positive_num(get_val(x, "delay_min"))
         if late_key is not None:
             raw_late = str(x.get(late_key) or "").strip()
             has_late_hrs = is_late_hrs_delayed(raw_late)
-            late_hrs_display = raw_late if (is_closed and has_late_hrs) else ""
-            is_delayed = is_closed and has_late_hrs
+            late_hrs_display = raw_late if has_late_hrs else ""
+            is_delayed = has_late_hrs
             delay = None
         else:
             delay = delay_minutes(planned, actual)
             if delay is None and delay_min_num is not None:
                 delay = round(delay_min_num)
-            is_delayed = is_closed and check_fallback_delayed(delay, status, reason)
+            is_delayed = check_fallback_delayed(delay, status, reason)
             late_hrs_display = f"{delay} min" if (is_delayed and delay) else ""
-
-        trip_id = get_val(x, "tripId")
-        client = get_val(x, "client") or "Unknown"
 
         # Rule 3: Branch = Controlling Staff Name
         ctrl_key = find_ctrl_branch_key(keys)
@@ -763,27 +777,27 @@ def clean_rows(raw: List[Dict[str, str]]) -> Tuple[List[Dict[str, object]], Dict
             branch = get_val(x, "branch") or from_val or "Unknown"
 
         foreman = get_val(x, "foreman") or "Unassigned"
-        vehicle = (get_val(x, "vehicle") or "Unassigned").upper()
+        delay_label = reason or late_hrs_display or ("Delayed" if is_delayed else "")
 
-        if trip_id or client != "Unknown" or vehicle != "UNASSIGNED" or route_val != "Unknown":
-            delay_label = reason or late_hrs_display or ("Delayed" if is_delayed else "")
-            out.append(
-                {
-                    "tripId": trip_id,
-                    "client": client,
-                    "branch": branch,
-                    "foreman": foreman,
-                    "route": route_val,
-                    "vehicle": vehicle,
-                    "status": status,
-                    "finalTouching": final_touching,
-                    "lateHrs": late_hrs_display,
-                    "reason": delay_label,
-                    "delay": delay,
-                    "isClosed": is_closed,
-                    "isDelayed": is_delayed,
-                }
-            )
+        out.append(
+            {
+                "tripId": trip_id,
+                "client": client,
+                "branch": branch,
+                "foreman": foreman,
+                "route": route_val,
+                "vehicle": vehicle,
+                "status": status,
+                "finalTouching": final_touching,
+                "lateHrs": late_hrs_display,
+                "reason": delay_label,
+                "delay": delay,
+                "isClosed": True,
+                "isDelayed": is_delayed,
+            }
+        )
+
+    meta["skipped_transit"] = str(skipped_transit)
     return out, meta
 
 
@@ -925,19 +939,21 @@ with STATE_LOCK:
         load_repo_into_state(shared_state)
 
 repo_candidate = find_repo_data_file()
-has_data = bool(shared_state.get("rows"))
+rows_to_render = [r for r in shared_state.get("rows", []) if r.get("isClosed")]
+has_data = bool(rows_to_render)
 col_meta = shared_state.get("meta") or {}
 
 with st.expander("📁 File Update / Sync (Laptop ↔ Mobile)", expanded=not has_data):
     st.caption(
-        "Trip Closed = Final Touching Reporting Date & Time mention | In-Transit = blank/not mentioned | "
-        "Delay Trip = Closed + Late Hrs time mention | Branch = Controlling Staff Name."
+        "Sirf Trip Closed (Final Touching Reporting Date & Time mention) ka data show hota hai — "
+        "In-Transit gaadiyan automatically excluded rehti hain. Delay = Late Hrs filled | Branch = Controlling Staff Name."
     )
     if has_data and col_meta:
+        skipped_note = f" | In-Transit excluded (last upload): `{col_meta.get('skipped_transit', '0')}`"
         st.caption(
             f"Matched columns → Branch: `{col_meta.get('branch') or 'Fallback'}` | "
             f"Closed: `{col_meta.get('final_touch') or 'Fallback'}` | "
-            f"Delay: `{col_meta.get('late_hrs') or 'Fallback'}`"
+            f"Delay: `{col_meta.get('late_hrs') or 'Fallback'}`{skipped_note}"
         )
     uploaded_files = st.file_uploader(
         "Upload 1 ya multiple Excel / CSV files",
@@ -946,19 +962,22 @@ with st.expander("📁 File Update / Sync (Laptop ↔ Mobile)", expanded=not has
         key=f"uploader_{st.session_state.get('uploader_nonce', 0)}",
     )
     if uploaded_files:
-        merged_new: List[Dict[str, object]] = list(shared_state.get("rows", []))
+        merged_new: List[Dict[str, object]] = [r for r in shared_state.get("rows", []) if r.get("isClosed")]
         file_names: List[str] = []
         errors: List[str] = []
         last_meta: Dict[str, str] = {}
+        total_skipped = 0
         for uf in uploaded_files:
             parsed, err, meta = parse_file_bytes(uf.getvalue(), uf.name)
+            total_skipped += int(meta.get("skipped_transit", "0") or 0)
             if parsed:
                 merged_new = merge_rows(merged_new, parsed)
                 file_names.append(uf.name)
-                last_meta = meta
+                last_meta = dict(meta)
             if err:
                 errors.append(err)
         if file_names:
+            last_meta["skipped_transit"] = str(total_skipped)
             with STATE_LOCK:
                 shared_state.update(
                     {
@@ -1001,22 +1020,21 @@ with st.expander("📁 File Update / Sync (Laptop ↔ Mobile)", expanded=not has
             safe_rerun()
 
 # ---------- Build Status Text ----------
-rows_to_render = list(shared_state.get("rows", []))
 src = shared_state.get("source")
 fname = shared_state.get("filename", "")
 err_msg = shared_state.get("error", "")
 
 if rows_to_render:
     if src == "repo":
-        status_text = f"{len(rows_to_render)} trips loaded (auto-synced from repo: {fname})"
+        status_text = f"{len(rows_to_render)} closed trips loaded (auto-synced from repo: {fname} · in-transit excluded)"
     else:
-        status_text = f"{len(rows_to_render)} trips loaded (synced across laptop & mobile)"
+        status_text = f"{len(rows_to_render)} closed trips loaded (synced across laptop & mobile · in-transit excluded)"
 elif err_msg:
     status_text = f"Data error: {err_msg}"
 elif src == "cleared":
     status_text = "Data removed. Upload Excel above or reload repo file."
 else:
-    status_text = "No data yet — upar File Update bar se Excel upload karein ya GitHub repo mein data.xlsx rakhein."
+    status_text = "No closed trip data yet — upar File Update bar se Excel upload karein ya GitHub repo mein data.xlsx rakhein."
 
 rows_json = json.dumps(rows_to_render, ensure_ascii=False).replace("</", "<\\/")
 status_json = json.dumps(status_text, ensure_ascii=False).replace("</", "<\\/")
@@ -1041,7 +1059,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   --shadow:0 10px 28px -12px rgba(23,35,59,0.16), inset 0 1px 0 rgba(255,255,255,0.92);
   --red:#c43e35;
   --green:#0f7651;
-  --amber:#b45309;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;width:100%;min-height:100%;overflow-x:hidden}
@@ -1147,17 +1164,16 @@ h1{font-size:24px;margin:0;letter-spacing:-0.3px}
 }
 .card:hover{transform:translateY(-2px);box-shadow:0 16px 30px -14px rgba(37,99,235,0.2), inset 0 1px 0 rgba(255,255,255,0.95)}
 
-/* ---------- Trip Closed / In-Transit / Delay Closed Dropdown Box ---------- */
+/* ---------- Trip Closed / Delay Trip Dropdown Box ---------- */
 .status-outer{margin-bottom:16px}
 .status-outer:hover{transform:none}
 .status-grid{
   display:grid;
-  grid-template-columns:repeat(3,1fr);
+  grid-template-columns:repeat(2,1fr);
   gap:12px;
 }
 .box-closed{grid-column:1;grid-row:1}
-.box-transit{grid-column:2;grid-row:1}
-.box-delay{grid-column:3;grid-row:1}
+.box-delay{grid-column:2;grid-row:1}
 
 .status-box{
   width:100%;
@@ -1179,11 +1195,9 @@ h1{font-size:24px;margin:0;letter-spacing:-0.3px}
 .status-box:active{transform:scale(0.98)}
 
 .box-closed{border-left:4px solid var(--green)}
-.box-transit{border-left:4px solid var(--amber)}
 .box-delay{border-left:4px solid var(--red)}
 
 .box-closed.open{border-color:rgba(15,118,81,0.55);background:rgba(236,253,245,0.92);box-shadow:0 12px 24px -12px rgba(15,118,81,0.3)}
-.box-transit.open{border-color:rgba(180,83,9,0.55);background:rgba(255,251,235,0.94);box-shadow:0 12px 24px -12px rgba(180,83,9,0.28)}
 .box-delay.open{border-color:rgba(196,62,53,0.55);background:rgba(254,242,242,0.94);box-shadow:0 12px 24px -12px rgba(196,62,53,0.28)}
 
 .s-head{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%}
@@ -1191,7 +1205,6 @@ h1{font-size:24px;margin:0;letter-spacing:-0.3px}
 .s-mid{display:flex;align-items:baseline;gap:8px;width:100%}
 .s-val{font-size:26px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
 .box-closed .s-val{color:var(--green)}
-.box-transit .s-val{color:var(--amber)}
 .box-delay .s-val{color:var(--red)}
 .s-pct{font-size:11.5px;font-weight:700;color:var(--muted)}
 
@@ -1252,13 +1265,11 @@ td.col-name, th.col-name{
 }
 .num{text-align:center;font-variant-numeric:tabular-nums}
 .c-ok{color:var(--green);font-weight:700}
-.c-amber{color:var(--amber);font-weight:700}
 .c-late{color:var(--red);font-weight:700}
 .c-blue{color:var(--blue);font-weight:800}
 
 .pill{display:inline-flex;align-items:center;justify-content:center;padding:3px 8px;border-radius:20px;font-weight:800;font-size:10.5px;white-space:nowrap}
 .ok{background:rgba(21,154,104,0.14);color:var(--green)}
-.amber{background:rgba(217,119,6,0.14);color:var(--amber)}
 .late{background:rgba(229,72,77,0.14);color:var(--red)}
 .empty-cell{text-align:center;color:#64748b;padding:18px 10px;font-size:12px}
 .dd-note{font-size:10.5px;color:var(--muted);margin-top:6px;text-align:right}
@@ -1341,9 +1352,9 @@ td.col-name, th.col-name{
     </div>
   </div>
 
-  <!-- MAIN DASHBOARD -->
+  <!-- MAIN DASHBOARD (Closed Trips Only) -->
   <section id="dashboard">
-    <!-- Trip Closed / In-Transit / Delay Closed with Click-to-Toggle Dropdowns -->
+    <!-- Trip Closed & Delay Trip with Click-to-Toggle Dropdowns -->
     <div class="card status-outer">
       <h3 class="section-title">Trip Status Summary <span class="badge-count">Click box to view / hide trips</span></h3>
       <div class="status-grid">
@@ -1355,7 +1366,7 @@ td.col-name, th.col-name{
           </div>
           <div class="s-mid">
             <span class="s-val" id="closedCount">0</span>
-            <span class="s-pct">of total trips</span>
+            <span class="s-pct">closed trips</span>
           </div>
           <div class="s-foot">
             <span id="closedFoot">Final Touching Time Mentioned</span>
@@ -1389,49 +1400,7 @@ td.col-name, th.col-name{
           <div class="dd-note" id="dd-closed-note"></div>
         </div>
 
-        <!-- Box 2: In-Transit -->
-        <button type="button" class="status-box box-transit" data-box="transit" aria-expanded="false">
-          <div class="s-head">
-            <span class="s-title">🚚 In-Transit</span>
-            <span class="pill amber" id="transitPctPill">0%</span>
-          </div>
-          <div class="s-mid">
-            <span class="s-val" id="transitCount">0</span>
-            <span class="s-pct">of total trips</span>
-          </div>
-          <div class="s-foot">
-            <span>Final Touching Not Mentioned</span>
-            <span class="s-toggle"><span class="s-toggle-txt">View</span> <span class="s-caret">▼</span></span>
-          </div>
-        </button>
-        <div class="status-dd hidden" id="dd-transit">
-          <div class="dd-head">
-            <span class="dd-title" id="dd-transit-title">In-Transit Details</span>
-            <button type="button" class="dd-close" data-close="transit">Hide ▲</button>
-          </div>
-          <div class="tablewrap">
-            <table>
-              <thead>
-                <tr>
-                  <th class="num">#</th>
-                  <th>Trip ID</th>
-                  <th>Vehicle No</th>
-                  <th class="col-name">Client</th>
-                  <th class="col-name">Branch</th>
-                  <th class="col-name">Foreman</th>
-                  <th class="col-name">Route</th>
-                  <th class="col-name">Final Touching</th>
-                  <th class="num">Status</th>
-                  <th class="col-name">Remarks</th>
-                </tr>
-              </thead>
-              <tbody id="dd-transit-body"></tbody>
-            </table>
-          </div>
-          <div class="dd-note" id="dd-transit-note"></div>
-        </div>
-
-        <!-- Box 3: Delay Closed -->
+        <!-- Box 2: Delay Trip -->
         <button type="button" class="status-box box-delay" data-box="delay" aria-expanded="false">
           <div class="s-head">
             <span class="s-title">⚠️ Delay Trip</span>
@@ -1484,11 +1453,9 @@ td.col-name, th.col-name{
             <thead>
               <tr>
                 <th class="num">Total Trips</th>
-                <th class="num">Closed</th>
-                <th class="num">In-Transit</th>
                 <th class="num">On-Time</th>
-                <th class="num">Delay</th>
                 <th class="num">On-Time %</th>
+                <th class="num">Delay</th>
                 <th class="num">Delay %</th>
                 <th class="num">Performance</th>
               </tr>
@@ -1506,7 +1473,6 @@ td.col-name, th.col-name{
               <tr>
                 <th class="col-name">Client</th>
                 <th class="num">Total</th>
-                <th class="num">In-Transit</th>
                 <th class="num">On-Time</th>
                 <th class="num">Delay</th>
                 <th class="num">Delay %</th>
@@ -1529,7 +1495,6 @@ td.col-name, th.col-name{
               <tr>
                 <th class="col-name">Branch</th>
                 <th class="num">Total</th>
-                <th class="num">In-Transit</th>
                 <th class="num">On-Time</th>
                 <th class="num">Delay</th>
                 <th class="num">Delay %</th>
@@ -1549,7 +1514,6 @@ td.col-name, th.col-name{
               <tr>
                 <th class="col-name">Foreman</th>
                 <th class="num">Total</th>
-                <th class="num">In-Transit</th>
                 <th class="num">On-Time</th>
                 <th class="num">Delay</th>
                 <th class="num">Delay %</th>
@@ -1573,7 +1537,6 @@ td.col-name, th.col-name{
                 <th class="num">#</th>
                 <th class="col-name">Vehicle No</th>
                 <th class="num">Total</th>
-                <th class="num">Closed</th>
                 <th class="num">On-Time</th>
                 <th class="num">Delay</th>
                 <th class="num">Delay %</th>
@@ -1594,7 +1557,6 @@ td.col-name, th.col-name{
                 <th class="num">#</th>
                 <th class="col-name">Route</th>
                 <th class="num">Total</th>
-                <th class="num">Closed</th>
                 <th class="num">On-Time</th>
                 <th class="num">Delay</th>
                 <th class="num">Delay %</th>
@@ -1613,7 +1575,7 @@ td.col-name, th.col-name{
     <h3 class="section-title">Client Performance <span class="badge-count" id="clientCount"></span></h3>
     <div class="tablewrap tall">
       <table>
-        <thead><tr><th class="col-name">Client</th><th class="num">Total</th><th class="num">Closed</th><th class="num">In-Transit</th><th class="num">On-Time</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
+        <thead><tr><th class="col-name">Client</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
         <tbody id="clientsTable"></tbody>
       </table>
     </div>
@@ -1624,7 +1586,7 @@ td.col-name, th.col-name{
     <h3 class="section-title">Branch Performance <span class="badge-count" id="branchCount"></span></h3>
     <div class="tablewrap tall">
       <table>
-        <thead><tr><th class="col-name">Branch</th><th class="num">Total</th><th class="num">Closed</th><th class="num">In-Transit</th><th class="num">On-Time</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
+        <thead><tr><th class="col-name">Branch</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
         <tbody id="branchesTable"></tbody>
       </table>
     </div>
@@ -1635,7 +1597,7 @@ td.col-name, th.col-name{
     <h3 class="section-title">Delay Report <span class="badge-count" id="delayCount"></span></h3>
     <div class="tablewrap tall">
       <table>
-        <thead><tr><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th><th>Status</th><th class="col-name">Final Touching</th><th class="num">Late Hrs</th><th class="col-name">Remarks</th></tr></thead>
+        <thead><tr><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th><th class="col-name">Final Touching</th><th class="num">Late Hrs</th><th class="col-name">Remarks</th></tr></thead>
         <tbody id="delaysTable"></tbody>
       </table>
     </div>
@@ -1646,7 +1608,7 @@ td.col-name, th.col-name{
     <h3 class="section-title">Route Performance <span class="badge-count" id="routeCount"></span></h3>
     <div class="tablewrap tall">
       <table>
-        <thead><tr><th class="col-name">Route</th><th class="num">Total</th><th class="num">Closed</th><th class="num">In-Transit</th><th class="num">On-Time</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
+        <thead><tr><th class="col-name">Route</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
         <tbody id="routesTable"></tbody>
       </table>
     </div>
@@ -1657,7 +1619,7 @@ td.col-name, th.col-name{
     <h3 class="section-title">Vehicle Utilisation <span class="badge-count" id="vehicleCount"></span></h3>
     <div class="tablewrap tall">
       <table>
-        <thead><tr><th class="col-name">Vehicle Number</th><th class="num">Total</th><th class="num">Closed</th><th class="num">In-Transit</th><th class="num">On-Time</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
+        <thead><tr><th class="col-name">Vehicle Number</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
         <tbody id="utilisationTable"></tbody>
       </table>
     </div>
@@ -1666,7 +1628,7 @@ td.col-name, th.col-name{
 </div>
 
 <script>
-const allRows = __INITIAL_ROWS_JSON__;
+const allRows = __INITIAL_ROWS_JSON__.filter(r => r.isClosed);
 const STATUS_TEXT = __INITIAL_STATUS_JSON__;
 const STATUS_IS_ERR = __INITIAL_STATUS_ERR__;
 const MAX_DD_ROWS = 1000;
@@ -1679,40 +1641,33 @@ function groupStats(rows, key){
   const map = {};
   rows.forEach(r => {
     const k = r[key] || 'Unknown';
-    if(!map[k]) map[k] = { name: k, total: 0, closed: 0, transit: 0, delayed: 0, onTime: 0 };
+    if(!map[k]) map[k] = { name: k, total: 0, delayed: 0, onTime: 0 };
     map[k].total++;
-    if(r.isClosed){
-      map[k].closed++;
-      if(r.isDelayed) map[k].delayed++;
-      else map[k].onTime++;
-    } else {
-      map[k].transit++;
-    }
+    if(r.isDelayed) map[k].delayed++;
+    else map[k].onTime++;
   });
   return Object.values(map).map(x => ({
     ...x,
-    perf: x.closed ? pct(x.onTime, x.closed) : null,
-    delayPct: x.closed ? pct(x.delayed, x.closed) : null
+    perf: pct(x.onTime, x.total),
+    delayPct: pct(x.delayed, x.total)
   }));
 }
 
 function renderPerfCell(val){
-  if(val === null) return '<span class="pill amber">-</span>';
   return `<span class="pill ${val >= 80 ? 'ok' : 'late'}">${val}%</span>`;
 }
 
 function renderPerfRows(items, emptyMsg){
   if(!items.length){
-    return `<tr><td colspan="7" class="empty-cell">${emptyMsg}</td></tr>`;
+    return `<tr><td colspan="6" class="empty-cell">${emptyMsg}</td></tr>`;
   }
   return items.map(x => `
     <tr>
       <td class="col-name" title="${esc(x.name)}"><b>${esc(x.name)}</b></td>
       <td class="num c-blue">${x.total}</td>
-      <td class="num c-amber">${x.transit}</td>
       <td class="num c-ok">${x.onTime}</td>
       <td class="num c-late">${x.delayed}</td>
-      <td class="num c-late">${x.delayPct === null ? '-' : x.delayPct + '%'}</td>
+      <td class="num c-late">${x.delayPct}%</td>
       <td class="num">${renderPerfCell(x.perf)}</td>
     </tr>
   `).join('');
@@ -1720,23 +1675,22 @@ function renderPerfRows(items, emptyMsg){
 
 function renderFullTabRows(items, emptyMsg){
   if(!items.length){
-    return `<tr><td colspan="8" class="empty-cell">${emptyMsg}</td></tr>`;
+    return `<tr><td colspan="7" class="empty-cell">${emptyMsg}</td></tr>`;
   }
   return items.map(x => `
     <tr>
       <td class="col-name" title="${esc(x.name)}"><b>${esc(x.name)}</b></td>
       <td class="num c-blue">${x.total}</td>
-      <td class="num">${x.closed}</td>
-      <td class="num c-amber">${x.transit}</td>
       <td class="num c-ok">${x.onTime}</td>
+      <td class="num c-ok">${x.perf}%</td>
       <td class="num c-late">${x.delayed}</td>
-      <td class="num c-late">${x.delayPct === null ? '-' : x.delayPct + '%'}</td>
+      <td class="num c-late">${x.delayPct}%</td>
       <td class="num">${renderPerfCell(x.perf)}</td>
     </tr>
   `).join('');
 }
 
-function renderStatusDropdown(prefix, title, items, emptyMsg, isTransit){
+function renderStatusDropdown(prefix, title, items, emptyMsg){
   $(`dd-${prefix}-title`).textContent = `${title} (${items.length} trips)`;
   if(!items.length){
     $(`dd-${prefix}-body`).innerHTML = `<tr><td colspan="10" class="empty-cell">${emptyMsg}</td></tr>`;
@@ -1753,12 +1707,8 @@ function renderStatusDropdown(prefix, title, items, emptyMsg, isTransit){
       <td class="col-name">${esc(r.branch)}</td>
       <td class="col-name">${esc(r.foreman)}</td>
       <td class="col-name">${esc(r.route)}</td>
-      <td class="col-name">${r.finalTouching ? esc(r.finalTouching) : '<span class="pill amber">Not Mentioned</span>'}</td>
-      <td class="num">${
-        isTransit
-          ? '<span class="pill amber">In-Transit</span>'
-          : (r.isDelayed ? `<span class="pill late">${esc(r.lateHrs || 'Delayed')}</span>` : '<span class="pill ok">On-Time</span>')
-      }</td>
+      <td class="col-name">${esc(r.finalTouching || '-')}</td>
+      <td class="num">${r.isDelayed ? `<span class="pill late">${esc(r.lateHrs || 'Delayed')}</span>` : '<span class="pill ok">On-Time</span>'}</td>
       <td class="col-name">${esc(r.reason || '-')}</td>
     </tr>
   `).join('');
@@ -1779,7 +1729,7 @@ function setStatusBoxOpen(boxKey){
     const txt = btn.querySelector('.s-toggle-txt');
     if(txt) txt.textContent = isTarget ? 'Hide' : 'View';
   });
-  ['closed', 'transit', 'delay'].forEach(k => {
+  ['closed', 'delay'].forEach(k => {
     const dd = $(`dd-${k}`);
     if(k === boxKey){
       dd.classList.remove('hidden');
@@ -1807,46 +1757,37 @@ function render(){
   statusEl.classList.toggle('err', STATUS_IS_ERR);
 
   const total = allRows.length;
-  const closedTrips = allRows.filter(r => r.isClosed);
-  const transitTrips = allRows.filter(r => !r.isClosed);
-  // Delay trips strictly = Trip Closed AND Late Hrs mentioned
-  const delayClosedTrips = closedTrips.filter(r => r.isDelayed);
-  const onTimeClosedCount = closedTrips.length - delayClosedTrips.length;
+  const delayClosedTrips = allRows.filter(r => r.isDelayed);
+  const delayed = delayClosedTrips.length;
+  const onTime = total - delayed;
+  const overallPerf = pct(onTime, total);
+  const overallDelayPct = pct(delayed, total);
 
-  // Top 3 Status Summary Boxes
-  $('closedCount').textContent = closedTrips.length;
-  $('closedPctPill').textContent = `${pct(closedTrips.length, total)}%`;
-  $('closedFoot').textContent = closedTrips.length
-    ? `On-Time: ${onTimeClosedCount} · Delay: ${delayClosedTrips.length}`
+  // Status Summary Boxes (Closed & Delay Trip only)
+  $('closedCount').textContent = total;
+  $('closedPctPill').textContent = total ? `${overallPerf}% OK` : '0%';
+  $('closedFoot').textContent = total
+    ? `On-Time: ${onTime} · Delay: ${delayed}`
     : 'Final Touching Time Mentioned';
 
-  $('transitCount').textContent = transitTrips.length;
-  $('transitPctPill').textContent = `${pct(transitTrips.length, total)}%`;
+  $('delayClosedCount').textContent = delayed;
+  $('delayClosedPctPill').textContent = `${overallDelayPct}%`;
+  $('delayClosedSub').textContent = total ? `of ${total} closed trips` : 'of closed trips';
 
-  $('delayClosedCount').textContent = delayClosedTrips.length;
-  $('delayClosedPctPill').textContent = `${pct(delayClosedTrips.length, closedTrips.length)}%`;
-  $('delayClosedSub').textContent = closedTrips.length ? `of ${closedTrips.length} closed trips` : 'of closed trips';
+  renderStatusDropdown('closed', 'Trip Closed', allRows, 'No closed trips found');
+  renderStatusDropdown('delay', 'Delay Trips (Closed + Late Hrs)', delayClosedTrips, 'No delayed trips found');
 
-  renderStatusDropdown('closed', 'Trip Closed', closedTrips, 'No closed trips found', false);
-  renderStatusDropdown('transit', 'In-Transit Vehicles', transitTrips, 'No in-transit vehicles', true);
-  renderStatusDropdown('delay', 'Delay Trips (Closed + Late Hrs)', delayClosedTrips, 'No delayed trips found', false);
-
-  // Overall Performance (On-Time & Delay calculated strictly from Closed trips)
-  const overallPerf = closedTrips.length ? pct(onTimeClosedCount, closedTrips.length) : null;
-  const overallDelayPct = closedTrips.length ? pct(delayClosedTrips.length, closedTrips.length) : null;
-
+  // Overall Performance (Closed trips only)
   $('overallTable').innerHTML = total ? `
     <tr>
       <td class="num c-blue" style="font-size:13.5px">${total}</td>
-      <td class="num" style="font-size:13.5px;font-weight:700">${closedTrips.length}</td>
-      <td class="num c-amber" style="font-size:13.5px">${transitTrips.length}</td>
-      <td class="num c-ok" style="font-size:13.5px">${onTimeClosedCount}</td>
-      <td class="num c-late" style="font-size:13.5px">${delayClosedTrips.length}</td>
-      <td class="num c-ok">${overallPerf === null ? '-' : overallPerf + '%'}</td>
-      <td class="num c-late">${overallDelayPct === null ? '-' : overallDelayPct + '%'}</td>
+      <td class="num c-ok" style="font-size:13.5px">${onTime}</td>
+      <td class="num c-ok">${overallPerf}%</td>
+      <td class="num c-late" style="font-size:13.5px">${delayed}</td>
+      <td class="num c-late">${overallDelayPct}%</td>
       <td class="num">${renderPerfCell(overallPerf)}</td>
     </tr>
-  ` : `<tr><td colspan="8" class="empty-cell">Upar File Update bar se Excel upload karein</td></tr>`;
+  ` : `<tr><td colspan="6" class="empty-cell">Upar File Update bar se Excel upload karein</td></tr>`;
 
   const clients = groupStats(allRows, 'client').sort((a,b) => b.total - a.total);
   const branches = groupStats(allRows, 'branch').sort((a,b) => b.total - a.total);
@@ -1865,37 +1806,35 @@ function render(){
 
   const top5Vehicles = vehicles
     .filter(v => v.delayed > 0)
-    .sort((a,b) => b.delayed - a.delayed || (b.delayPct || 0) - (a.delayPct || 0))
+    .sort((a,b) => b.delayed - a.delayed || b.delayPct - a.delayPct)
     .slice(0, 5);
   $('topVehicleTable').innerHTML = top5Vehicles.map((v, i) => `
     <tr>
       <td class="num">${i+1}</td>
       <td class="col-name"><b>${esc(v.name)}</b></td>
       <td class="num c-blue">${v.total}</td>
-      <td class="num">${v.closed}</td>
       <td class="num c-ok">${v.onTime}</td>
       <td class="num c-late">${v.delayed}</td>
-      <td class="num c-late">${v.delayPct === null ? '-' : v.delayPct + '%'}</td>
+      <td class="num c-late">${v.delayPct}%</td>
       <td class="num">${renderPerfCell(v.perf)}</td>
     </tr>
-  `).join('') || '<tr><td colspan="8" class="empty-cell">No delayed vehicles</td></tr>';
+  `).join('') || '<tr><td colspan="7" class="empty-cell">No delayed vehicles</td></tr>';
 
   const top3Routes = routes
     .filter(r => r.delayed > 0)
-    .sort((a,b) => b.delayed - a.delayed || (b.delayPct || 0) - (a.delayPct || 0))
+    .sort((a,b) => b.delayed - a.delayed || b.delayPct - a.delayPct)
     .slice(0, 3);
   $('topRouteTable').innerHTML = top3Routes.map((r, i) => `
     <tr>
       <td class="num">${i+1}</td>
       <td class="col-name"><b>${esc(r.name)}</b></td>
       <td class="num c-blue">${r.total}</td>
-      <td class="num">${r.closed}</td>
       <td class="num c-ok">${r.onTime}</td>
       <td class="num c-late">${r.delayed}</td>
-      <td class="num c-late">${r.delayPct === null ? '-' : r.delayPct + '%'}</td>
+      <td class="num c-late">${r.delayPct}%</td>
       <td class="num">${renderPerfCell(r.perf)}</td>
     </tr>
-  `).join('') || '<tr><td colspan="8" class="empty-cell">No delayed routes</td></tr>';
+  `).join('') || '<tr><td colspan="7" class="empty-cell">No delayed routes</td></tr>';
 
   $('clientCount').textContent = `(${clients.length} clients)`;
   $('clientsTable').innerHTML = renderFullTabRows(clients, 'No data uploaded');
@@ -1912,12 +1851,11 @@ function render(){
       <td class="col-name">${esc(r.branch)}</td>
       <td class="col-name">${esc(r.foreman)}</td>
       <td class="col-name">${esc(r.route)}</td>
-      <td><span class="pill ok">Closed</span></td>
-      <td class="col-name">${esc(r.finalTouching)}</td>
+      <td class="col-name">${esc(r.finalTouching || '-')}</td>
       <td class="num"><span class="pill late">${esc(r.lateHrs || 'Delayed')}</span></td>
       <td class="col-name">${esc(r.reason || '-')}</td>
     </tr>
-  `).join('') || '<tr><td colspan="10" class="empty-cell">No delayed trips</td></tr>';
+  `).join('') || '<tr><td colspan="9" class="empty-cell">No delayed trips</td></tr>';
 
   const allRoutesSorted = [...routes].sort((a,b) => b.total - a.total);
   $('routeCount').textContent = `(${allRoutesSorted.length} routes)`;
@@ -1987,4 +1925,4 @@ final_html = (
     .replace("__INITIAL_STATUS_ERR__", status_is_err_json)
 )
 
-components.html(final_html, height=1080, scrolling=True)
+components.html(final_html, height=1020, scrolling=True)
