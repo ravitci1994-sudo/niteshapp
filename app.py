@@ -1055,6 +1055,71 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
   .card{padding:11px 10px}.df-group{flex:1 1 130px}.chart-canvas-wrap{height:225px}
   table{font-size:10.5px}td,th{padding:6px 5px}
 }
+
+/* ---------- PREMIUM GLASS + SLOW MOTION UPGRADE ---------- */
+:root{
+  --glass-surface:rgba(255,255,255,.58);
+  --glass-border:rgba(255,255,255,.78);
+  --glass-shadow:0 18px 48px rgba(31,48,82,.12),inset 0 1px 0 rgba(255,255,255,.9);
+  --motion-slow:700ms;
+  --motion-ease:cubic-bezier(.22,.8,.22,1);
+}
+body{
+  background:
+    radial-gradient(ellipse at 8% 8%,rgba(91,141,239,.28),transparent 34%),
+    radial-gradient(ellipse at 92% 12%,rgba(168,115,235,.25),transparent 36%),
+    radial-gradient(ellipse at 78% 92%,rgba(42,202,184,.22),transparent 38%),
+    linear-gradient(135deg,#eaf1ff 0%,#f4f5fc 48%,#e8f5f6 100%);
+  background-attachment:fixed;
+}
+.sidebar,.card,.kpi-card,.panel,.table-card,.filter-strip,.top-summary,
+.chart-card,.drawer,.modal,.box-card{
+  background:var(--glass-surface)!important;
+  border:1px solid var(--glass-border)!important;
+  box-shadow:var(--glass-shadow)!important;
+  -webkit-backdrop-filter:blur(22px) saturate(155%);
+  backdrop-filter:blur(22px) saturate(155%);
+}
+.card,.kpi-card,.panel,.table-card,.chart-card{
+  border-radius:18px!important;
+  transition:transform var(--motion-slow) var(--motion-ease),box-shadow var(--motion-slow) var(--motion-ease),border-color var(--motion-slow) ease,background var(--motion-slow) ease!important;
+}
+.card:hover,.kpi-card:hover,.panel:hover,.table-card:hover,.chart-card:hover{
+  transform:translateY(-4px);
+  box-shadow:0 24px 55px rgba(31,48,82,.16),inset 0 1px 0 rgba(255,255,255,.96)!important;
+  border-color:rgba(255,255,255,.98)!important;
+}
+button,.navitem,.raw-toggle-btn,.status-box,.band-btn,.dl-mini,.wa-mini,
+input,select,.tab-button{
+  transition:transform var(--motion-slow) var(--motion-ease),box-shadow var(--motion-slow) var(--motion-ease),background var(--motion-slow) ease,border-color var(--motion-slow) ease,color var(--motion-slow) ease!important;
+}
+button:hover,.raw-toggle-btn:hover,.status-box:hover,.band-btn:hover,.dl-mini:hover{
+  transform:translateY(-2px);
+  box-shadow:0 12px 25px rgba(37,99,235,.13);
+}
+button:active,.navitem:active,.raw-toggle-btn:active,.status-box:active,.band-btn:active{
+  transform:scale(.975);
+}
+.navitem{transition:all 700ms var(--motion-ease)!important}
+.navitem:hover{transform:translateX(6px)!important}
+.navitem.active{transform:translateX(7px)!important;box-shadow:0 12px 28px rgba(37,99,235,.28)!important}
+@keyframes glassPageEnter{
+  0%{opacity:0;transform:translate3d(0,18px,0) scale(.985);filter:blur(3px)}
+  65%{opacity:1;filter:blur(0)}
+  100%{opacity:1;transform:translate3d(0,0,0) scale(1)}
+}
+.page-animate{animation:glassPageEnter 850ms var(--motion-ease) both!important}
+.card,.kpi-card,.chart-card{animation:glassPageEnter 850ms var(--motion-ease) both}
+.tablewrap{border:1px solid rgba(255,255,255,.76)!important;border-radius:14px!important;overflow:auto;background:rgba(255,255,255,.48)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.8)}
+table{border-collapse:separate!important;border-spacing:0!important}
+thead th{background:rgba(225,235,251,.78)!important;backdrop-filter:blur(12px)}
+tbody tr{transition:background 500ms ease,transform 500ms var(--motion-ease)!important}
+tbody tr:hover{background:rgba(219,234,254,.55)!important}
+input,select{background:rgba(255,255,255,.72)!important;border-color:rgba(255,255,255,.9)!important;border-radius:11px!important}
+input:focus,select:focus{outline:none!important;border-color:rgba(59,130,246,.65)!important;box-shadow:0 0 0 4px rgba(59,130,246,.11)!important}
+@media(max-width:760px){.sidebar{backdrop-filter:blur(18px)}.main{padding:12px 10px 22px}.card:hover,.kpi-card:hover,.panel:hover,.chart-card:hover{transform:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
 </style>
 </head>
 <body>
