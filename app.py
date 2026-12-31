@@ -172,9 +172,16 @@ TIME_PATTERN = re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm)?\b", re.I)
 DELAY_KEYWORDS = ("delay", "late", "breakdown", "jam", "leak", "rest", "tyre", "rain", "congestion", "sickness")
 HEADER_HINT_WORDS = {w for vals in ALIAS.values() for p in vals for w in p.split() if len(w) >= 2}
 
+MONTH_MAP = {
+    "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
+    "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6, "jul": 7, "july": 7,
+    "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
+}
+
 DATA_DIR = os.path.dirname(os.path.abspath(__file__))
-SCHEMA_VERSION = 6
-SHARED_BACKUP_PATH = os.path.join(tempfile.gettempdir(), "fleet_dashboard_niteshapp_state_v6.json")
+SCHEMA_VERSION = 7
+SHARED_BACKUP_PATH = os.path.join(tempfile.gettempdir(), "fleet_dashboard_niteshapp_state_v7.json")
 STATE_LOCK = threading.Lock()
 
 
@@ -378,6 +385,48 @@ def normalize_ft_display(raw_val: object) -> str:
                 return dt.strftime("%d-%m-%Y %H:%M")
             return dt.strftime("%d-%m-%Y")
     return s
+
+
+def extract_iso_date(ft_str: str) -> str:
+    """Extract YYYY-MM-DD arrival date from Final Touching Reporting Date & Time."""
+    s = normalize_ft_display(ft_str)
+    if not s:
+        return ""
+    # YYYY-MM-DD or YYYY/MM/DD
+    m = re.search(r"\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b", s)
+    if m:
+        y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if 1 <= mo <= 12 and 1 <= d <= 31:
+            return f"{y:04d}-{mo:02d}-{d:02d}"
+    # DD-MM-YYYY or DD/MM/YYYY
+    m = re.search(r"\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})\b", s)
+    if m:
+        d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if y < 100:
+            y += 2000
+        if mo > 12 and d <= 12:
+            d, mo = mo, d
+        if 1 <= mo <= 12 and 1 <= d <= 31:
+            return f"{y:04d}-{mo:02d}-{d:02d}"
+    # DD-Mon-YYYY
+    m = re.search(r"\b(\d{1,2})[-\s](jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[-\s,]+(\d{2,4})\b", s, re.I)
+    if m:
+        d, mon_s, y = int(m.group(1)), m.group(2).lower(), int(m.group(3))
+        if y < 100:
+            y += 2000
+        mo = MONTH_MAP.get(mon_s, 0)
+        if mo and 1 <= d <= 31:
+            return f"{y:04d}-{mo:02d}-{d:02d}"
+    # Mon DD, YYYY
+    m = re.search(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+(\d{1,2})[,\s]+(\d{2,4})\b", s, re.I)
+    if m:
+        mon_s, d, y = m.group(1).lower(), int(m.group(2)), int(m.group(3))
+        if y < 100:
+            y += 2000
+        mo = MONTH_MAP.get(mon_s, 0)
+        if mo and 1 <= d <= 31:
+            return f"{y:04d}-{mo:02d}-{d:02d}"
+    return ""
 
 
 def is_final_touch_reported(raw_val: str) -> bool:
@@ -702,6 +751,7 @@ def clean_rows(raw: List[Dict[str, str]]) -> Tuple[List[Dict[str, object]], Dict
             skipped_transit += 1
             continue
 
+        arrival_date = extract_iso_date(final_touching)
         planned = parse_time(get_val(x, "planned"))
         actual = parse_time(get_val(x, "actual"))
         reason = get_val(x, "reason")
@@ -742,6 +792,7 @@ def clean_rows(raw: List[Dict[str, str]]) -> Tuple[List[Dict[str, object]], Dict
             "vehicle": vehicle,
             "status": status,
             "finalTouching": final_touching,
+            "arrivalDate": arrival_date,
             "lateHrs": late_hrs_display,
             "lateHrsFloat": late_hrs_float,
             "delayBand": delay_band,
@@ -815,6 +866,7 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
     clients = sorted(_group_stats(rows, "client"), key=lambda x: int(x["total"]), reverse=True)
     branches = sorted(_group_stats(rows, "branch"), key=lambda x: int(x["total"]), reverse=True)
     foremen = sorted(_group_stats(rows, "foreman"), key=lambda x: int(x["total"]), reverse=True)
+    arrivals = sorted(_group_stats(rows, "arrivalDate"), key=lambda x: str(x["name"]), reverse=True)
     vehicles = sorted(
         [v for v in _group_stats(rows, "vehicle") if int(v["delayed"]) > 0],
         key=lambda x: (int(x["delayed"]), float(x["delayPct"])),
@@ -936,6 +988,11 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
             [[i, x["name"], x["total"], x["onTime"], x["delayed"], f"{x['delayPct']}%", f"{x['perfPct']}%"] for i, x in enumerate(foremen, start=1)],
         )
         write_sheet(
+            "Arrival_Report", "Arrival Date Wise Report (Final Touching Date)",
+            ["#", "Arrival Date", "Total", "On-Time", "Delay", "Delay %", "Performance %"],
+            [[i, x["name"], x["total"], x["onTime"], x["delayed"], f"{x['delayPct']}%", f"{x['perfPct']}%"] for i, x in enumerate(arrivals, start=1)],
+        )
+        write_sheet(
             "Top5_Delay_Vehicle", "Top 5 Delay Vehicles",
             ["#", "Vehicle No", "Total", "On-Time", "Delay", "Delay %", "Performance %"],
             [[i, x["name"], x["total"], x["onTime"], x["delayed"], f"{x['delayPct']}%", f"{x['perfPct']}%"] for i, x in enumerate(vehicles, start=1)],
@@ -947,9 +1004,9 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
         )
         write_sheet(
             "All_Closed_Trips", "All Closed Trips Raw Data",
-            ["#", "Trip ID", "Vehicle No", "Client", "Branch (Controlling Staff)", "Foreman", "Route", "Final Touching", "Late Hrs", "Delay Band", "Status", "Remarks"],
+            ["#", "Trip ID", "Vehicle No", "Client", "Branch (Controlling Staff)", "Foreman", "Route", "Final Touching", "Arrival Date", "Late Hrs", "Delay Band", "Status", "Remarks"],
             [
-                [i, r["tripId"], r["vehicle"], r["client"], r["branch"], r["foreman"], r["route"], r["finalTouching"], r["lateHrs"], r["delayBand"], "Delay" if r["isDelayed"] else "On-Time", r["reason"]]
+                [i, r["tripId"], r["vehicle"], r["client"], r["branch"], r["foreman"], r["route"], r["finalTouching"], r.get("arrivalDate", ""), r["lateHrs"], r["delayBand"], "Delay" if r["isDelayed"] else "On-Time", r["reason"]]
                 for i, r in enumerate(rows, start=1)
             ],
         )
@@ -961,9 +1018,9 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
     except ImportError:
         out = io.StringIO()
         writer = csv.writer(out)
-        writer.writerow(["Trip ID", "Vehicle No", "Client", "Branch", "Foreman", "Route", "Final Touching", "Late Hrs", "Delay Band", "Status", "Remarks"])
+        writer.writerow(["Trip ID", "Vehicle No", "Client", "Branch", "Foreman", "Route", "Final Touching", "Arrival Date", "Late Hrs", "Delay Band", "Status", "Remarks"])
         for r in rows:
-            writer.writerow([r["tripId"], r["vehicle"], r["client"], r["branch"], r["foreman"], r["route"], r["finalTouching"], r["lateHrs"], r["delayBand"], "Delay" if r["isDelayed"] else "On-Time", r["reason"]])
+            writer.writerow([r["tripId"], r["vehicle"], r["client"], r["branch"], r["foreman"], r["route"], r["finalTouching"], r.get("arrivalDate", ""), r["lateHrs"], r["delayBand"], "Delay" if r["isDelayed"] else "On-Time", r["reason"]])
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         return out.getvalue().encode("utf-8-sig"), f"Fleet_Dashboard_Report_{stamp}.csv", "text/csv"
 
@@ -1250,6 +1307,38 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
   background:rgba(100,116,139,0.16);color:#334155;font-size:13px;font-weight:700;cursor:pointer;
 }
 
+/* ---------- Compact In-Box Search Bar ---------- */
+.box-search-wrap{
+  position:relative;display:flex;align-items:center;margin-bottom:8px;
+}
+.box-search-ico{
+  position:absolute;left:9px;width:12px;height:12px;color:#64748b;pointer-events:none;
+}
+.box-search{
+  width:100%;border:1px solid rgba(203,213,225,0.85);background:rgba(255,255,255,0.88);
+  border-radius:8px;padding:5.5px 10px 5.5px 27px;font-family:inherit;font-size:11px;
+  color:var(--ink);outline:none;transition:border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.box-search:focus{border-color:rgba(37,99,235,0.55);box-shadow:0 0 0 2px rgba(37,99,235,0.12);background:#fff}
+.box-search::placeholder{color:#8a99ad}
+
+/* ---------- Arrival Date Filter Bar ---------- */
+.date-filter-bar{
+  display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:13px;
+}
+.df-group{display:flex;flex-direction:column;gap:4px;min-width:150px}
+.df-label{font-size:10px;font-weight:800;color:#475569;text-transform:uppercase;letter-spacing:0.35px}
+.df-input{
+  border:1px solid rgba(203,213,225,0.9);background:rgba(255,255,255,0.92);
+  border-radius:8px;padding:6px 9px;font-family:inherit;font-size:11.5px;color:var(--ink);outline:none;
+}
+.df-input:focus{border-color:rgba(37,99,235,0.6);box-shadow:0 0 0 2px rgba(37,99,235,0.12)}
+.df-reset{
+  border:1px solid rgba(203,213,225,0.85);background:#fff;color:#334155;
+  border-radius:8px;padding:6.5px 12px;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;
+}
+.df-reset:hover{background:#f1f5f9}
+
 .card{
   background:var(--glass);backdrop-filter:blur(16px) saturate(160%);
   -webkit-backdrop-filter:blur(16px) saturate(160%);
@@ -1329,7 +1418,7 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-bottom:13px}
 .section-title{
-  font-size:12.5px;font-weight:800;margin:0 0 9px;display:flex;
+  font-size:12.5px;font-weight:800;margin:0 0 8px;display:flex;
   justify-content:space-between;align-items:center;gap:8px;color:var(--ink);flex-wrap:wrap;
 }
 .title-right{display:flex;align-items:center;gap:7px}
@@ -1337,9 +1426,9 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 
 .tablewrap{
   overflow-x:auto;overflow-y:auto;-webkit-overflow-scrolling:touch;
-  max-height:280px;border-radius:9px;border:1px solid rgba(203,213,225,0.55);background:rgba(255,255,255,0.62);
+  max-height:265px;border-radius:9px;border:1px solid rgba(203,213,225,0.55);background:rgba(255,255,255,0.62);
 }
-.tablewrap.tall{max-height:540px}
+.tablewrap.tall{max-height:520px}
 
 table{width:100%;border-collapse:collapse;font-size:11.5px;white-space:nowrap}
 th{
@@ -1351,7 +1440,7 @@ td{color:#1e293b}
 tbody tr:last-child td{border-bottom:none}
 tbody tr:hover{background:rgba(37,99,235,0.06)}
 tbody tr.row-clickable{cursor:pointer}
-tbody tr.row-selected{background:rgba(37,99,235,0.11)!important}
+tbody tr.row-selected{background:rgba(37,99,235,0.12)!important}
 
 td.col-name, th.col-name{
   white-space:normal;word-break:break-word;overflow-wrap:anywhere;line-height:1.25;min-width:100px;max-width:200px;
@@ -1395,6 +1484,7 @@ td.col-name, th.col-name{
   .band-box{grid-column:1 / -1}
   .band-pills{grid-template-columns:repeat(2,1fr)}
   .card{padding:11px 10px}
+  .df-group{flex:1 1 130px}
   table{font-size:10.5px}
   td,th{padding:6px 5px}
 }
@@ -1410,6 +1500,7 @@ td.col-name, th.col-name{
     <div class="navitem" data-page="branches"><span class="ico">▤</span><span>Branch Performance</span></div>
     <div class="navitem" data-page="delays"><span class="ico">⚠</span><span>Delay Report</span></div>
     <div class="navitem" data-page="routes"><span class="ico">⇄</span><span>Route Performance</span></div>
+    <div class="navitem" data-page="arrivals"><span class="ico">📅</span><span>Arrival Report</span></div>
     <div class="navitem" data-page="utilisation"><span class="ico">🚚</span><span>Vehicle Utilisation</span></div>
   </nav>
 </aside>
@@ -1443,7 +1534,6 @@ td.col-name, th.col-name{
           <div class="s-foot"><span>Only Late Hrs &gt; 0</span><span class="s-toggle"><span class="s-toggle-txt">View</span> ▼</span></div>
         </button>
 
-        <!-- Delay Band Box -->
         <div class="band-box">
           <div class="s-head">
             <span class="s-title">⏱ Delay Band (Only Delay Trips)</span>
@@ -1483,6 +1573,10 @@ td.col-name, th.col-name{
             <button type="button" class="dd-close" id="drawerCloseBtn">Hide ▲</button>
           </div>
         </div>
+        <div class="box-search-wrap">
+          <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="search" class="box-search" id="srch-drawer" data-tbody="drawerBody" placeholder="Search in this table...">
+        </div>
         <div class="tablewrap">
           <table>
             <thead>
@@ -1505,6 +1599,10 @@ td.col-name, th.col-name{
           <span>Overall Performance</span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('overallTbl','Overall_Performance','all')">⬇ Excel</button>
         </h3>
+        <div class="box-search-wrap">
+          <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="search" class="box-search" id="srch-overall" data-tbody="overallTable" placeholder="Search in overall performance...">
+        </div>
         <div class="tablewrap">
           <table id="overallTbl">
             <thead><tr><th class="num">Total Trips</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
@@ -1518,6 +1616,10 @@ td.col-name, th.col-name{
           <span>Client Wise Performance</span>
           <span class="title-right"><span class="badge-count" id="dashClientCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('dashClientTbl','Client_Wise_Performance','all')">⬇ Excel</button></span>
         </h3>
+        <div class="box-search-wrap">
+          <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="search" class="box-search" id="srch-dash-client" data-tbody="dashClientTable" placeholder="Search client name...">
+        </div>
         <div class="tablewrap">
           <table id="dashClientTbl">
             <thead><tr><th class="col-name">Client</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Perf %</th></tr></thead>
@@ -1533,6 +1635,10 @@ td.col-name, th.col-name{
           <span>Branch Wise Performance</span>
           <span class="title-right"><span class="badge-count" id="dashBranchCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('dashBranchTbl','Branch_Wise_Performance','all')">⬇ Excel</button></span>
         </h3>
+        <div class="box-search-wrap">
+          <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="search" class="box-search" id="srch-dash-branch" data-tbody="dashBranchTable" placeholder="Search branch / controlling staff...">
+        </div>
         <div class="tablewrap">
           <table id="dashBranchTbl">
             <thead><tr><th class="col-name">Branch</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Perf %</th></tr></thead>
@@ -1546,6 +1652,10 @@ td.col-name, th.col-name{
           <span>Foreman Performance</span>
           <span class="title-right"><span class="badge-count" id="dashForemanCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('dashForemanTbl','Foreman_Performance','all')">⬇ Excel</button></span>
         </h3>
+        <div class="box-search-wrap">
+          <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="search" class="box-search" id="srch-dash-foreman" data-tbody="dashForemanTable" placeholder="Search foreman name...">
+        </div>
         <div class="tablewrap">
           <table id="dashForemanTbl">
             <thead><tr><th class="col-name">Foreman</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Perf %</th></tr></thead>
@@ -1561,6 +1671,10 @@ td.col-name, th.col-name{
           <span>Top 5 Delay Vehicle</span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('topVehicleTbl','Top5_Delay_Vehicle','top5_vehicle')">⬇ Excel</button>
         </h3>
+        <div class="box-search-wrap">
+          <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="search" class="box-search" id="srch-top-vehicle" data-tbody="topVehicleTable" placeholder="Search vehicle number...">
+        </div>
         <div class="tablewrap">
           <table id="topVehicleTbl">
             <thead><tr><th class="num">#</th><th class="col-name">Vehicle No</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Perf %</th></tr></thead>
@@ -1574,6 +1688,10 @@ td.col-name, th.col-name{
           <span>Top 3 Delay Route</span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('topRouteTbl','Top3_Delay_Route','top3_route')">⬇ Excel</button>
         </h3>
+        <div class="box-search-wrap">
+          <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="search" class="box-search" id="srch-top-route" data-tbody="topRouteTable" placeholder="Search route...">
+        </div>
         <div class="tablewrap">
           <table id="topRouteTbl">
             <thead><tr><th class="num">#</th><th class="col-name">Route</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Perf %</th></tr></thead>
@@ -1591,6 +1709,10 @@ td.col-name, th.col-name{
         <span>Client Performance</span>
         <span class="title-right"><span class="badge-count" id="clientCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('clientsTbl','Client_Performance','all')">⬇ Excel</button></span>
       </h3>
+      <div class="box-search-wrap">
+        <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="search" class="box-search" id="srch-clients" data-tbody="clientsTable" placeholder="Search client...">
+      </div>
       <div class="tablewrap">
         <table id="clientsTbl">
           <thead><tr><th class="col-name">Client</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
@@ -1603,6 +1725,10 @@ td.col-name, th.col-name{
         <span>Client Wise Raw Data</span>
         <span class="title-right"><span class="badge-count" id="clientRawCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('clientRawTbl','Client_Wise_Raw_Data','all')">⬇ Excel</button></span>
       </h3>
+      <div class="box-search-wrap">
+        <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="search" class="box-search" id="srch-client-raw" data-tbody="clientRawTable" placeholder="Search trip ID, vehicle, client, branch, foreman, route...">
+      </div>
       <div class="tablewrap tall">
         <table id="clientRawTbl">
           <thead><tr><th class="num">#</th><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th><th class="col-name">Final Touching</th><th class="num">Late Hrs</th><th class="num">Band</th><th class="num">Status</th><th class="col-name">Remarks</th></tr></thead>
@@ -1619,6 +1745,10 @@ td.col-name, th.col-name{
       <span>Branch Performance</span>
       <span class="title-right"><span class="badge-count" id="branchCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('branchesTbl','Branch_Performance','all')">⬇ Excel</button></span>
     </h3>
+    <div class="box-search-wrap">
+      <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      <input type="search" class="box-search" id="srch-branches" data-tbody="branchesTable" placeholder="Search branch / controlling staff...">
+    </div>
     <div class="tablewrap tall">
       <table id="branchesTbl">
         <thead><tr><th class="col-name">Branch</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
@@ -1633,6 +1763,10 @@ td.col-name, th.col-name{
       <span>Delay Report</span>
       <span class="title-right"><span class="badge-count" id="delayCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('delaysTbl','Delay_Report','delayed')">⬇ Excel</button></span>
     </h3>
+    <div class="box-search-wrap">
+      <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      <input type="search" class="box-search" id="srch-delays" data-tbody="delaysTable" placeholder="Search vehicle, client, branch, foreman, band, remarks...">
+    </div>
     <div class="tablewrap tall">
       <table id="delaysTbl">
         <thead><tr><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th><th class="col-name">Final Touching</th><th class="num">Late Hrs</th><th class="num">Band</th><th class="col-name">Remarks</th></tr></thead>
@@ -1647,11 +1781,64 @@ td.col-name, th.col-name{
       <span>Route Performance</span>
       <span class="title-right"><span class="badge-count" id="routeCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('routesTbl','Route_Performance','all')">⬇ Excel</button></span>
     </h3>
+    <div class="box-search-wrap">
+      <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      <input type="search" class="box-search" id="srch-routes" data-tbody="routesTable" placeholder="Search route...">
+    </div>
     <div class="tablewrap tall">
       <table id="routesTbl">
         <thead><tr><th class="col-name">Route</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
         <tbody id="routesTable"></tbody>
       </table>
+    </div>
+  </section>
+
+  <!-- NEW: ARRIVAL REPORT TAB (ABOVE VEHICLE UTILISATION) -->
+  <section id="arrivalsSection" class="hidden">
+    <div class="card section-gap">
+      <h3 class="section-title">
+        <span>Arrival Report — Date Filter (Final Touching Date)</span>
+        <span class="title-right"><span class="badge-count" id="arrivalFilterInfo"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('arrivalSummaryTbl','Arrival_Report','arrival')">⬇ Excel</button></span>
+      </h3>
+      <div class="date-filter-bar">
+        <div class="df-group">
+          <label class="df-label" for="arrFromDate">From Date</label>
+          <input type="date" id="arrFromDate" class="df-input">
+        </div>
+        <div class="df-group">
+          <label class="df-label" for="arrToDate">To Date</label>
+          <input type="date" id="arrToDate" class="df-input">
+        </div>
+        <button type="button" id="arrResetBtn" class="df-reset">All Dates / Reset</button>
+      </div>
+      <div class="box-search-wrap">
+        <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="search" class="box-search" id="srch-arrival-summary" data-tbody="arrivalSummaryTable" placeholder="Search arrival date...">
+      </div>
+      <div class="tablewrap">
+        <table id="arrivalSummaryTbl">
+          <thead><tr><th class="col-name">Arrival Date</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
+          <tbody id="arrivalSummaryTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 class="section-title">
+        <span>Arrival Wise Raw Data</span>
+        <span class="title-right"><span class="badge-count" id="arrivalRawCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('arrivalRawTbl','Arrival_Wise_Raw_Data','arrival')">⬇ Excel</button></span>
+      </h3>
+      <div class="box-search-wrap">
+        <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="search" class="box-search" id="srch-arrival-raw" data-tbody="arrivalRawTable" placeholder="Search trip ID, vehicle, client, branch, foreman, route...">
+      </div>
+      <div class="tablewrap tall">
+        <table id="arrivalRawTbl">
+          <thead><tr><th class="num">#</th><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th><th class="col-name">Final Touching</th><th class="num">Arrival Date</th><th class="num">Late Hrs</th><th class="num">Band</th><th class="num">Status</th><th class="col-name">Remarks</th></tr></thead>
+          <tbody id="arrivalRawTable"></tbody>
+        </table>
+      </div>
+      <div class="dd-note" id="arrivalRawNote"></div>
     </div>
   </section>
 
@@ -1661,6 +1848,10 @@ td.col-name, th.col-name{
       <span>Vehicle Utilisation</span>
       <span class="title-right"><span class="badge-count" id="vehicleCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('utilisationTbl','Vehicle_Utilisation','all')">⬇ Excel</button></span>
     </h3>
+    <div class="box-search-wrap">
+      <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      <input type="search" class="box-search" id="srch-utilisation" data-tbody="utilisationTable" placeholder="Search vehicle number...">
+    </div>
     <div class="tablewrap tall">
       <table id="utilisationTbl">
         <thead><tr><th class="col-name">Vehicle Number</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
@@ -1678,10 +1869,14 @@ const STATUS_IS_ERR = __INITIAL_STATUS_ERR__;
 const MAX_DD_ROWS = 1000;
 
 let searchQuery = '';
+let arrFromDate = '';
+let arrToDate = '';
+let arrSelectedDate = '';
 let activeDrawer = null;
 let currentDrawerRows = [];
 let currentDrawerFile = 'Trip_Details';
 let lastFilteredRows = [];
+let lastArrivalRows = [];
 let lastTop5VehicleNames = [];
 let lastTop3RouteNames = [];
 let searchTimer = null;
@@ -1689,6 +1884,26 @@ let searchTimer = null;
 const $ = id => document.getElementById(id);
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function pct(a, b){ return b ? Math.round((a / b) * 1000) / 10 : 0; }
+
+function isoToDisplay(iso){
+  if(!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso || 'Unknown';
+  const [y, m, d] = iso.split('-');
+  return `${d}-${m}-${y}`;
+}
+
+function getRowArrivalDate(r){
+  if(r.arrivalDate && /^\d{4}-\d{2}-\d{2}$/.test(r.arrivalDate)) return r.arrivalDate;
+  const s = String(r.finalTouching || '');
+  let m = s.match(/\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b/);
+  if(m) return `${m[1]}-${String(m[2]).padStart(2,'0')}-${String(m[3]).padStart(2,'0')}`;
+  m = s.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})\b/);
+  if(m){
+    let y = parseInt(m[3], 10);
+    if(y < 100) y += 2000;
+    return `${y}-${String(m[2]).padStart(2,'0')}-${String(m[1]).padStart(2,'0')}`;
+  }
+  return '';
+}
 
 function fileStamp(){
   const d = new Date();
@@ -1706,6 +1921,7 @@ function tableToAOA(tableId){
   if(!tbl) return [];
   const aoa = [];
   tbl.querySelectorAll('tr').forEach(tr => {
+    if(tr.style.display === 'none') return;
     const row = [...tr.querySelectorAll('th,td')].map(c => c.textContent.replace(/\s+/g, ' ').trim());
     if(row.length) aoa.push(row);
   });
@@ -1713,22 +1929,13 @@ function tableToAOA(tableId){
 }
 
 function rawRowsToAOA(rows){
-  const header = ['#','Trip ID','Vehicle No','Client','Branch (Controlling Staff)','Foreman','Route','Final Touching','Late Hrs','Delay Band','Status','Remarks'];
+  const header = ['#','Trip ID','Vehicle No','Client','Branch (Controlling Staff)','Foreman','Route','Final Touching','Arrival Date','Late Hrs','Delay Band','Status','Remarks'];
   const aoa = [header];
   rows.forEach((r, i) => {
     aoa.push([
-      i + 1,
-      r.tripId || '',
-      r.vehicle || '',
-      r.client || '',
-      r.branch || '',
-      r.foreman || '',
-      r.route || '',
-      r.finalTouching || '',
-      r.lateHrs || '',
-      r.delayBand || 'On-Time',
-      r.isDelayed ? 'Delay' : 'On-Time',
-      r.reason || ''
+      i + 1, r.tripId || '', r.vehicle || '', r.client || '', r.branch || '',
+      r.foreman || '', r.route || '', r.finalTouching || '', isoToDisplay(getRowArrivalDate(r)),
+      r.lateHrs || '', r.delayBand || 'On-Time', r.isDelayed ? 'Delay' : 'On-Time', r.reason || ''
     ]);
   });
   return aoa;
@@ -1746,9 +1953,8 @@ function autoColWidths(aoa){
 }
 
 function getReferenceRawRows(scope){
-  if(scope === 'delayed'){
-    return lastFilteredRows.filter(r => r.isDelayed);
-  }
+  if(scope === 'delayed') return lastFilteredRows.filter(r => r.isDelayed);
+  if(scope === 'arrival') return lastArrivalRows;
   if(scope === 'top5_vehicle'){
     const set = new Set(lastTop5VehicleNames);
     return lastFilteredRows.filter(r => set.has(r.vehicle));
@@ -1775,7 +1981,6 @@ function exportTwoSheetExcel(summaryAOA, rawAOA, baseName){
     XLSX.writeFile(wb, `${baseName}_${stamp}.xlsx`);
     return;
   }
-  // Fallback CSV with both Summary and Reference Raw Data if SheetJS CDN is blocked
   const lines = [];
   summaryAOA.forEach(r => lines.push(r.map(csvCell).join(',')));
   lines.push('');
@@ -1793,16 +1998,14 @@ function exportTwoSheetExcel(summaryAOA, rawAOA, baseName){
 function downloadBoxExcel(tableId, name, scope){
   const summaryAOA = tableToAOA(tableId);
   if(!summaryAOA.length) return;
-  const rawRows = getReferenceRawRows(scope);
-  const rawAOA = rawRowsToAOA(rawRows);
+  const rawAOA = rawRowsToAOA(getReferenceRawRows(scope));
   exportTwoSheetExcel(summaryAOA, rawAOA, name);
 }
 
 function downloadCurrentDrawer(){
   if(!currentDrawerRows.length) return;
   const summaryAOA = [[$('drawerTitle').textContent, `Total Trips: ${currentDrawerRows.length}`]];
-  const rawAOA = rawRowsToAOA(currentDrawerRows);
-  exportTwoSheetExcel(summaryAOA, rawAOA, currentDrawerFile);
+  exportTwoSheetExcel(summaryAOA, rawRowsToAOA(currentDrawerRows), currentDrawerFile);
 }
 
 function matchesSearch(row, query){
@@ -1811,6 +2014,27 @@ function matchesSearch(row, query){
   const hay = `${row.client || ''} ${row.foreman || ''} ${row.branch || ''}`.toLowerCase();
   return q.split(/\s+/).filter(Boolean).every(t => hay.includes(t));
 }
+
+function applyBoxSearchInput(inputEl){
+  const tbodyId = inputEl.dataset.tbody;
+  const tbody = tbodyId ? $(tbodyId) : null;
+  if(!tbody) return;
+  const q = String(inputEl.value || '').trim().toLowerCase();
+  const terms = q ? q.split(/\s+/).filter(Boolean) : [];
+  tbody.querySelectorAll('tr').forEach(tr => {
+    if(!terms.length){ tr.style.display = ''; return; }
+    const txt = tr.textContent.toLowerCase();
+    tr.style.display = terms.every(t => txt.includes(t)) ? '' : 'none';
+  });
+}
+
+function applyAllBoxSearches(){
+  document.querySelectorAll('.box-search').forEach(inp => applyBoxSearchInput(inp));
+}
+
+document.querySelectorAll('.box-search').forEach(inp => {
+  inp.addEventListener('input', () => applyBoxSearchInput(inp));
+});
 
 function groupStats(rows, key){
   const map = {};
@@ -1919,6 +2143,69 @@ function updateDrawer(rows){
   drawer.classList.remove('hidden');
 }
 
+function renderArrivalReport(baseRows, noMatchMsg){
+  const dateFiltered = baseRows.filter(r => {
+    const d = getRowArrivalDate(r);
+    if(arrFromDate && (!d || d < arrFromDate)) return false;
+    if(arrToDate && (!d || d > arrToDate)) return false;
+    return true;
+  });
+
+  // Group by Arrival Date (descending: latest date on top)
+  const map = {};
+  dateFiltered.forEach(r => {
+    const d = getRowArrivalDate(r) || 'Unknown';
+    if(!map[d]) map[d] = { iso: d, name: isoToDisplay(d), total: 0, onTime: 0, delayed: 0 };
+    map[d].total++;
+    if(r.isDelayed) map[d].delayed++;
+    else map[d].onTime++;
+  });
+  const dateStats = Object.values(map)
+    .map(x => ({ ...x, perf: pct(x.onTime, x.total), delayPct: pct(x.delayed, x.total) }))
+    .sort((a, b) => b.iso.localeCompare(a.iso));
+
+  const rawRows = arrSelectedDate
+    ? dateFiltered.filter(r => (getRowArrivalDate(r) || 'Unknown') === arrSelectedDate)
+    : dateFiltered;
+  lastArrivalRows = rawRows;
+
+  $('arrivalFilterInfo').textContent = arrSelectedDate
+    ? `${dateStats.length} dates · Selected: ${isoToDisplay(arrSelectedDate)} (${rawRows.length} trips)`
+    : `${dateStats.length} dates · ${dateFiltered.length} trips`;
+
+  $('arrivalSummaryTable').innerHTML = dateStats.map(x => `
+    <tr class="row-clickable${arrSelectedDate === x.iso ? ' row-selected' : ''}" data-arrdate="${esc(x.iso)}" title="Click to filter raw data for ${esc(x.name)}">
+      <td class="col-name"><b>${esc(x.name)}</b></td>
+      <td class="num c-blue">${x.total}</td>
+      <td class="num c-ok">${x.onTime}</td>
+      <td class="num c-ok">${x.perf}%</td>
+      <td class="num c-late">${x.delayed}</td>
+      <td class="num c-late">${x.delayPct}%</td>
+      <td class="num">${renderPerfCell(x.perf)}</td>
+    </tr>
+  `).join('') || `<tr><td colspan="7" class="empty-cell">${noMatchMsg}</td></tr>`;
+
+  $('arrivalRawCount').textContent = `(${rawRows.length} trips)`;
+  $('arrivalRawTable').innerHTML = rawRows.slice(0, MAX_DD_ROWS).map((r, i) => `
+    <tr>
+      <td class="num">${i+1}</td>
+      <td>${esc(r.tripId||'-')}</td>
+      <td><b>${esc(r.vehicle)}</b></td>
+      <td class="col-name">${esc(r.client)}</td>
+      <td class="col-name">${esc(r.branch)}</td>
+      <td class="col-name">${esc(r.foreman)}</td>
+      <td class="col-name">${esc(r.route)}</td>
+      <td class="col-name">${esc(r.finalTouching||'-')}</td>
+      <td class="num">${esc(isoToDisplay(getRowArrivalDate(r)))}</td>
+      <td class="num">${r.isDelayed ? `<span class="pill late">${esc(r.lateHrs||'Delayed')}</span>` : '-'}</td>
+      <td class="num">${r.isDelayed ? `<span class="pill amber">${esc(r.delayBand)}</span>` : '-'}</td>
+      <td class="num">${r.isDelayed ? '<span class="pill late">Delay</span>' : '<span class="pill ok">On-Time</span>'}</td>
+      <td class="col-name">${esc(r.reason||'-')}</td>
+    </tr>
+  `).join('') || `<tr><td colspan="13" class="empty-cell">${noMatchMsg}</td></tr>`;
+  $('arrivalRawNote').textContent = rawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${rawRows.length} trips` : '';
+}
+
 document.querySelectorAll('.status-box').forEach(btn => {
   btn.addEventListener('click', () => {
     const t = btn.dataset.box;
@@ -1969,7 +2256,6 @@ function render(){
   $('delayClosedPctPill').textContent = `${overallDelayPct}%`;
   $('delayClosedSub').textContent = total ? `of ${total}` : 'of closed';
 
-  // Delay Band Counts (only Delay trips)
   const b12 = delayTrips.filter(r => r.delayBand === '1-2 hrs').length;
   const b25 = delayTrips.filter(r => r.delayBand === '2-5 hrs').length;
   const b510 = delayTrips.filter(r => r.delayBand === '5-10 hrs').length;
@@ -2058,8 +2344,13 @@ function render(){
   $('routeCount').textContent = `(${routes.length})`;
   $('routesTable').innerHTML = renderFullTabRows([...routes].sort((a,b) => b.total - a.total), noMatchMsg);
 
+  renderArrivalReport(rows, noMatchMsg);
+
   $('vehicleCount').textContent = `(${vehicles.length})`;
   $('utilisationTable').innerHTML = renderFullTabRows([...vehicles].sort((a,b) => b.total - a.total), noMatchMsg);
+
+  // Re-apply individual box search bars after every render
+  applyAllBoxSearches();
 }
 
 $('globalSearch').addEventListener('input', e => {
@@ -2079,8 +2370,40 @@ $('clientsTable').addEventListener('click', e => {
   render();
 });
 
-const sectionMap = { dashboard:'dashboard', clients:'clientsSection', branches:'branchesSection', delays:'delaysSection', routes:'routesSection', utilisation:'utilisationSection' };
-const titleMap = { dashboard:'Dashboard', clients:'Client Performance', branches:'Branch Performance', delays:'Delay Report', routes:'Route Performance', utilisation:'Vehicle Utilisation' };
+// Arrival Date Filter events
+$('arrFromDate').addEventListener('change', e => { arrFromDate = e.target.value; arrSelectedDate = ''; render(); });
+$('arrToDate').addEventListener('change', e => { arrToDate = e.target.value; arrSelectedDate = ''; render(); });
+$('arrResetBtn').addEventListener('click', () => {
+  arrFromDate = ''; arrToDate = ''; arrSelectedDate = '';
+  $('arrFromDate').value = ''; $('arrToDate').value = '';
+  render();
+});
+$('arrivalSummaryTable').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-arrdate]');
+  if(!tr) return;
+  const d = tr.dataset.arrdate || '';
+  arrSelectedDate = (arrSelectedDate === d) ? '' : d;
+  render();
+});
+
+const sectionMap = {
+  dashboard:'dashboard',
+  clients:'clientsSection',
+  branches:'branchesSection',
+  delays:'delaysSection',
+  routes:'routesSection',
+  arrivals:'arrivalsSection',
+  utilisation:'utilisationSection'
+};
+const titleMap = {
+  dashboard:'Dashboard',
+  clients:'Client Performance',
+  branches:'Branch Performance',
+  delays:'Delay Report',
+  routes:'Route Performance',
+  arrivals:'Arrival Report',
+  utilisation:'Vehicle Utilisation'
+};
 
 document.querySelectorAll('.navitem[data-page]').forEach(el => el.addEventListener('click', () => {
   document.querySelectorAll('.navitem').forEach(x => x.classList.remove('active'));
@@ -2106,4 +2429,4 @@ final_html = (
     .replace("__INITIAL_STATUS_ERR__", status_is_err_json)
 )
 
-components.html(final_html, height=1060, scrolling=True)
+components.html(final_html, height=1100, scrolling=True)
