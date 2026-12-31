@@ -326,7 +326,6 @@ def delay_minutes(planned: Optional[int], actual: Optional[int]) -> Optional[int
 
 
 def parse_late_hours_float(raw_val: str) -> float:
-    """Convert Late Hrs text (HH:MM, HH:MM:SS, '2.5 hrs', '45 min') to decimal hours."""
     s = str(raw_val if raw_val is not None else "").strip().lower()
     if not s or s in BLANK_MARKERS:
         return 0.0
@@ -391,10 +390,6 @@ def is_final_touch_reported(raw_val: str) -> bool:
     if re.fullmatch(r"0{1,2}:0{2}(?::0{2})?", low):
         return False
     return bool(TIME_PATTERN.search(s) or DATE_PATTERN.search(s))
-
-
-def is_late_hrs_delayed(raw_val: str) -> bool:
-    return parse_late_hours_float(raw_val) > 0
 
 
 def check_fallback_delayed(delay: Optional[int], status: str, reason: str) -> bool:
@@ -806,7 +801,6 @@ def _group_stats(rows: List[Dict[str, object]], key: str) -> List[Dict[str, obje
 
 
 def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str, str]:
-    """Generate a formatted multi-sheet .xlsx report covering every dashboard box."""
     total = len(rows)
     delayed_rows = [r for r in rows if r.get("isDelayed")]
     delayed = len(delayed_rows)
@@ -821,10 +815,16 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
     clients = sorted(_group_stats(rows, "client"), key=lambda x: int(x["total"]), reverse=True)
     branches = sorted(_group_stats(rows, "branch"), key=lambda x: int(x["total"]), reverse=True)
     foremen = sorted(_group_stats(rows, "foreman"), key=lambda x: int(x["total"]), reverse=True)
-    vehicles = sorted([v for v in _group_stats(rows, "vehicle") if int(v["delayed"]) > 0],
-                      key=lambda x: (int(x["delayed"]), float(x["delayPct"])), reverse=True)[:5]
-    routes = sorted([rt for rt in _group_stats(rows, "route") if int(rt["delayed"]) > 0],
-                    key=lambda x: (int(x["delayed"]), float(x["delayPct"])), reverse=True)[:3]
+    vehicles = sorted(
+        [v for v in _group_stats(rows, "vehicle") if int(v["delayed"]) > 0],
+        key=lambda x: (int(x["delayed"]), float(x["delayPct"])),
+        reverse=True,
+    )[:5]
+    routes = sorted(
+        [rt for rt in _group_stats(rows, "route") if int(rt["delayed"]) > 0],
+        key=lambda x: (int(x["delayed"]), float(x["delayPct"])),
+        reverse=True,
+    )[:3]
 
     try:
         from openpyxl import Workbook
@@ -855,7 +855,10 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
             ws.row_dimensions[1].height = 28
 
             ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=col_count)
-            ts = ws.cell(row=2, column=1, value=f"Generated: {datetime.now().strftime('%d-%m-%Y %H:%M:%S')}  |  Closed Trips Only (In-Transit Excluded)")
+            ts = ws.cell(
+                row=2, column=1,
+                value=f"Generated: {datetime.now().strftime('%d-%m-%Y %H:%M:%S')}  |  Closed Trips Only (In-Transit Excluded)",
+            )
             ts.font = Font(name="Calibri", size=9.5, italic=True, color="334155")
             ts.fill = sub_fill
             ts.alignment = Alignment(horizontal="left", vertical="center", indent=1)
@@ -876,7 +879,10 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
                     c.border = border
                     if ri % 2 == 1:
                         c.fill = zebra_fill
-                    c.alignment = Alignment(horizontal="left" if isinstance(val, str) and len(val) > 8 else "center", vertical="center")
+                    c.alignment = Alignment(
+                        horizontal="left" if isinstance(val, str) and len(val) > 8 else "center",
+                        vertical="center",
+                    )
                     if str(val) == "On-Time":
                         c.fill = green_fill
                         c.font = Font(name="Calibri", size=10, bold=True, color="0F7651")
@@ -897,20 +903,17 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
                 ws.column_dimensions[get_column_letter(ci)].width = min(max(max_len + 4, 12), 42)
 
         write_sheet(
-            "Overall_Performance",
-            "Overall Performance Summary",
+            "Overall_Performance", "Overall Performance Summary",
             ["Total Trips", "On-Time", "On-Time %", "Delay", "Delay %", "Performance %"],
             [[total, on_time, f"{_pct(on_time, total)}%", delayed, f"{_pct(delayed, total)}%", f"{_pct(on_time, total)}%"]],
         )
         write_sheet(
-            "Delay_Band_Summary",
-            "Delay Band Breakdown (Hours)",
+            "Delay_Band_Summary", "Delay Band Breakdown (Hours)",
             ["Delay Band", "Delayed Trips", "% of Delay Trips", "% of Total Closed"],
             band_rows,
         )
         write_sheet(
-            "Delay_Trips_Raw",
-            "Delay Trips Raw Data (Only Delayed)",
+            "Delay_Trips_Raw", "Delay Trips Raw Data (Only Delayed)",
             ["#", "Trip ID", "Vehicle No", "Client", "Branch (Controlling Staff)", "Foreman", "Route", "Final Touching", "Late Hrs", "Delay Band", "Remarks"],
             [
                 [i, r["tripId"], r["vehicle"], r["client"], r["branch"], r["foreman"], r["route"], r["finalTouching"], r["lateHrs"], r["delayBand"], r["reason"]]
@@ -918,38 +921,32 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
             ],
         )
         write_sheet(
-            "Client_Wise",
-            "Client Wise Performance",
+            "Client_Wise", "Client Wise Performance",
             ["#", "Client", "Total", "On-Time", "Delay", "Delay %", "Performance %"],
             [[i, x["name"], x["total"], x["onTime"], x["delayed"], f"{x['delayPct']}%", f"{x['perfPct']}%"] for i, x in enumerate(clients, start=1)],
         )
         write_sheet(
-            "Branch_Wise",
-            "Branch Wise Performance (Controlling Staff Name)",
+            "Branch_Wise", "Branch Wise Performance (Controlling Staff Name)",
             ["#", "Branch", "Total", "On-Time", "Delay", "Delay %", "Performance %"],
             [[i, x["name"], x["total"], x["onTime"], x["delayed"], f"{x['delayPct']}%", f"{x['perfPct']}%"] for i, x in enumerate(branches, start=1)],
         )
         write_sheet(
-            "Foreman_Wise",
-            "Foreman Performance",
+            "Foreman_Wise", "Foreman Performance",
             ["#", "Foreman", "Total", "On-Time", "Delay", "Delay %", "Performance %"],
             [[i, x["name"], x["total"], x["onTime"], x["delayed"], f"{x['delayPct']}%", f"{x['perfPct']}%"] for i, x in enumerate(foremen, start=1)],
         )
         write_sheet(
-            "Top5_Delay_Vehicle",
-            "Top 5 Delay Vehicles",
+            "Top5_Delay_Vehicle", "Top 5 Delay Vehicles",
             ["#", "Vehicle No", "Total", "On-Time", "Delay", "Delay %", "Performance %"],
             [[i, x["name"], x["total"], x["onTime"], x["delayed"], f"{x['delayPct']}%", f"{x['perfPct']}%"] for i, x in enumerate(vehicles, start=1)],
         )
         write_sheet(
-            "Top3_Delay_Route",
-            "Top 3 Delay Routes",
+            "Top3_Delay_Route", "Top 3 Delay Routes",
             ["#", "Route", "Total", "On-Time", "Delay", "Delay %", "Performance %"],
             [[i, x["name"], x["total"], x["onTime"], x["delayed"], f"{x['delayPct']}%", f"{x['perfPct']}%"] for i, x in enumerate(routes, start=1)],
         )
         write_sheet(
-            "All_Closed_Trips",
-            "All Closed Trips Raw Data",
+            "All_Closed_Trips", "All Closed Trips Raw Data",
             ["#", "Trip ID", "Vehicle No", "Client", "Branch (Controlling Staff)", "Foreman", "Route", "Final Touching", "Late Hrs", "Delay Band", "Status", "Remarks"],
             [
                 [i, r["tripId"], r["vehicle"], r["client"], r["branch"], r["foreman"], r["route"], r["finalTouching"], r["lateHrs"], r["delayBand"], "Delay" if r["isDelayed"] else "On-Time", r["reason"]]
@@ -1161,6 +1158,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0d162b">
 <title>Fleet Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
 :root{
   --nav:rgba(13,22,43,0.84);
@@ -1260,7 +1258,7 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 }
 .section-gap{margin-bottom:13px}
 
-/* ---------- Compact Top Summary + New Delay Band Card ---------- */
+/* ---------- Compact Top Summary + Delay Band Card ---------- */
 .status-outer{margin-bottom:13px;padding:11px 13px}
 .summary-row{display:grid;grid-template-columns:1fr 1fr 1.8fr;gap:10px;align-items:stretch}
 
@@ -1445,7 +1443,7 @@ td.col-name, th.col-name{
           <div class="s-foot"><span>Only Late Hrs &gt; 0</span><span class="s-toggle"><span class="s-toggle-txt">View</span> ▼</span></div>
         </button>
 
-        <!-- NEW: Delay Band Box -->
+        <!-- Delay Band Box -->
         <div class="band-box">
           <div class="s-head">
             <span class="s-title">⏱ Delay Band (Only Delay Trips)</span>
@@ -1505,7 +1503,7 @@ td.col-name, th.col-name{
       <div class="card">
         <h3 class="section-title">
           <span>Overall Performance</span>
-          <button type="button" class="dl-mini" onclick="downloadTableCSV('overallTbl','Overall_Performance')">⬇ Excel</button>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('overallTbl','Overall_Performance','all')">⬇ Excel</button>
         </h3>
         <div class="tablewrap">
           <table id="overallTbl">
@@ -1518,7 +1516,7 @@ td.col-name, th.col-name{
       <div class="card">
         <h3 class="section-title">
           <span>Client Wise Performance</span>
-          <span class="title-right"><span class="badge-count" id="dashClientCount"></span><button type="button" class="dl-mini" onclick="downloadTableCSV('dashClientTbl','Client_Wise_Performance')">⬇ Excel</button></span>
+          <span class="title-right"><span class="badge-count" id="dashClientCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('dashClientTbl','Client_Wise_Performance','all')">⬇ Excel</button></span>
         </h3>
         <div class="tablewrap">
           <table id="dashClientTbl">
@@ -1533,7 +1531,7 @@ td.col-name, th.col-name{
       <div class="card">
         <h3 class="section-title">
           <span>Branch Wise Performance</span>
-          <span class="title-right"><span class="badge-count" id="dashBranchCount"></span><button type="button" class="dl-mini" onclick="downloadTableCSV('dashBranchTbl','Branch_Wise_Performance')">⬇ Excel</button></span>
+          <span class="title-right"><span class="badge-count" id="dashBranchCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('dashBranchTbl','Branch_Wise_Performance','all')">⬇ Excel</button></span>
         </h3>
         <div class="tablewrap">
           <table id="dashBranchTbl">
@@ -1546,7 +1544,7 @@ td.col-name, th.col-name{
       <div class="card">
         <h3 class="section-title">
           <span>Foreman Performance</span>
-          <span class="title-right"><span class="badge-count" id="dashForemanCount"></span><button type="button" class="dl-mini" onclick="downloadTableCSV('dashForemanTbl','Foreman_Performance')">⬇ Excel</button></span>
+          <span class="title-right"><span class="badge-count" id="dashForemanCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('dashForemanTbl','Foreman_Performance','all')">⬇ Excel</button></span>
         </h3>
         <div class="tablewrap">
           <table id="dashForemanTbl">
@@ -1561,7 +1559,7 @@ td.col-name, th.col-name{
       <div class="card">
         <h3 class="section-title">
           <span>Top 5 Delay Vehicle</span>
-          <button type="button" class="dl-mini" onclick="downloadTableCSV('topVehicleTbl','Top5_Delay_Vehicle')">⬇ Excel</button>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('topVehicleTbl','Top5_Delay_Vehicle','top5_vehicle')">⬇ Excel</button>
         </h3>
         <div class="tablewrap">
           <table id="topVehicleTbl">
@@ -1574,7 +1572,7 @@ td.col-name, th.col-name{
       <div class="card">
         <h3 class="section-title">
           <span>Top 3 Delay Route</span>
-          <button type="button" class="dl-mini" onclick="downloadTableCSV('topRouteTbl','Top3_Delay_Route')">⬇ Excel</button>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('topRouteTbl','Top3_Delay_Route','top3_route')">⬇ Excel</button>
         </h3>
         <div class="tablewrap">
           <table id="topRouteTbl">
@@ -1591,7 +1589,7 @@ td.col-name, th.col-name{
     <div class="card section-gap">
       <h3 class="section-title">
         <span>Client Performance</span>
-        <span class="title-right"><span class="badge-count" id="clientCount"></span><button type="button" class="dl-mini" onclick="downloadTableCSV('clientsTbl','Client_Performance')">⬇ Excel</button></span>
+        <span class="title-right"><span class="badge-count" id="clientCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('clientsTbl','Client_Performance','all')">⬇ Excel</button></span>
       </h3>
       <div class="tablewrap">
         <table id="clientsTbl">
@@ -1603,7 +1601,7 @@ td.col-name, th.col-name{
     <div class="card">
       <h3 class="section-title">
         <span>Client Wise Raw Data</span>
-        <span class="title-right"><span class="badge-count" id="clientRawCount"></span><button type="button" class="dl-mini" onclick="downloadTableCSV('clientRawTbl','Client_Wise_Raw_Data')">⬇ Excel</button></span>
+        <span class="title-right"><span class="badge-count" id="clientRawCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('clientRawTbl','Client_Wise_Raw_Data','all')">⬇ Excel</button></span>
       </h3>
       <div class="tablewrap tall">
         <table id="clientRawTbl">
@@ -1619,7 +1617,7 @@ td.col-name, th.col-name{
   <section id="branchesSection" class="card hidden">
     <h3 class="section-title">
       <span>Branch Performance</span>
-      <span class="title-right"><span class="badge-count" id="branchCount"></span><button type="button" class="dl-mini" onclick="downloadTableCSV('branchesTbl','Branch_Performance')">⬇ Excel</button></span>
+      <span class="title-right"><span class="badge-count" id="branchCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('branchesTbl','Branch_Performance','all')">⬇ Excel</button></span>
     </h3>
     <div class="tablewrap tall">
       <table id="branchesTbl">
@@ -1633,7 +1631,7 @@ td.col-name, th.col-name{
   <section id="delaysSection" class="card hidden">
     <h3 class="section-title">
       <span>Delay Report</span>
-      <span class="title-right"><span class="badge-count" id="delayCount"></span><button type="button" class="dl-mini" onclick="downloadTableCSV('delaysTbl','Delay_Report')">⬇ Excel</button></span>
+      <span class="title-right"><span class="badge-count" id="delayCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('delaysTbl','Delay_Report','delayed')">⬇ Excel</button></span>
     </h3>
     <div class="tablewrap tall">
       <table id="delaysTbl">
@@ -1647,7 +1645,7 @@ td.col-name, th.col-name{
   <section id="routesSection" class="card hidden">
     <h3 class="section-title">
       <span>Route Performance</span>
-      <span class="title-right"><span class="badge-count" id="routeCount"></span><button type="button" class="dl-mini" onclick="downloadTableCSV('routesTbl','Route_Performance')">⬇ Excel</button></span>
+      <span class="title-right"><span class="badge-count" id="routeCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('routesTbl','Route_Performance','all')">⬇ Excel</button></span>
     </h3>
     <div class="tablewrap tall">
       <table id="routesTbl">
@@ -1661,7 +1659,7 @@ td.col-name, th.col-name{
   <section id="utilisationSection" class="card hidden">
     <h3 class="section-title">
       <span>Vehicle Utilisation</span>
-      <span class="title-right"><span class="badge-count" id="vehicleCount"></span><button type="button" class="dl-mini" onclick="downloadTableCSV('utilisationTbl','Vehicle_Utilisation')">⬇ Excel</button></span>
+      <span class="title-right"><span class="badge-count" id="vehicleCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('utilisationTbl','Vehicle_Utilisation','all')">⬇ Excel</button></span>
     </h3>
     <div class="tablewrap tall">
       <table id="utilisationTbl">
@@ -1680,51 +1678,131 @@ const STATUS_IS_ERR = __INITIAL_STATUS_ERR__;
 const MAX_DD_ROWS = 1000;
 
 let searchQuery = '';
-let activeDrawer = null; // { type: 'closed' | 'delay' | 'band', band: '...' }
+let activeDrawer = null;
 let currentDrawerRows = [];
 let currentDrawerFile = 'Trip_Details';
+let lastFilteredRows = [];
+let lastTop5VehicleNames = [];
+let lastTop3RouteNames = [];
 let searchTimer = null;
 
 const $ = id => document.getElementById(id);
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function pct(a, b){ return b ? Math.round((a / b) * 1000) / 10 : 0; }
 
+function fileStamp(){
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
 function csvCell(v){
   const s = String(v ?? '').replace(/\s+/g, ' ').trim();
   return `"${s.replace(/"/g, '""')}"`;
 }
 
-function downloadTableCSV(tableId, name){
+function tableToAOA(tableId){
   const tbl = $(tableId);
-  if(!tbl) return;
-  const lines = [];
+  if(!tbl) return [];
+  const aoa = [];
   tbl.querySelectorAll('tr').forEach(tr => {
-    const cells = [...tr.querySelectorAll('th,td')].map(c => csvCell(c.textContent));
-    if(cells.length) lines.push(cells.join(','));
+    const row = [...tr.querySelectorAll('th,td')].map(c => c.textContent.replace(/\s+/g, ' ').trim());
+    if(row.length) aoa.push(row);
   });
+  return aoa;
+}
+
+function rawRowsToAOA(rows){
+  const header = ['#','Trip ID','Vehicle No','Client','Branch (Controlling Staff)','Foreman','Route','Final Touching','Late Hrs','Delay Band','Status','Remarks'];
+  const aoa = [header];
+  rows.forEach((r, i) => {
+    aoa.push([
+      i + 1,
+      r.tripId || '',
+      r.vehicle || '',
+      r.client || '',
+      r.branch || '',
+      r.foreman || '',
+      r.route || '',
+      r.finalTouching || '',
+      r.lateHrs || '',
+      r.delayBand || 'On-Time',
+      r.isDelayed ? 'Delay' : 'On-Time',
+      r.reason || ''
+    ]);
+  });
+  return aoa;
+}
+
+function autoColWidths(aoa){
+  const widths = [];
+  aoa.forEach(row => {
+    row.forEach((cell, i) => {
+      const len = String(cell ?? '').length;
+      if(!widths[i] || len > widths[i]) widths[i] = len;
+    });
+  });
+  return widths.map(w => ({ wch: Math.min(Math.max((w || 8) + 3, 10), 42) }));
+}
+
+function getReferenceRawRows(scope){
+  if(scope === 'delayed'){
+    return lastFilteredRows.filter(r => r.isDelayed);
+  }
+  if(scope === 'top5_vehicle'){
+    const set = new Set(lastTop5VehicleNames);
+    return lastFilteredRows.filter(r => set.has(r.vehicle));
+  }
+  if(scope === 'top3_route'){
+    const set = new Set(lastTop3RouteNames);
+    return lastFilteredRows.filter(r => set.has(r.route));
+  }
+  return lastFilteredRows;
+}
+
+function exportTwoSheetExcel(summaryAOA, rawAOA, baseName){
+  const stamp = fileStamp();
+  if(typeof XLSX !== 'undefined' && XLSX.utils){
+    const wb = XLSX.utils.book_new();
+    const wsSummary = XLSX.utils.aoa_to_sheet(summaryAOA);
+    wsSummary['!cols'] = autoColWidths(summaryAOA);
+    XLSX.utils.book_append_sheet(wb, wsSummary, 'Summary');
+
+    const wsRaw = XLSX.utils.aoa_to_sheet(rawAOA);
+    wsRaw['!cols'] = autoColWidths(rawAOA);
+    XLSX.utils.book_append_sheet(wb, wsRaw, 'Raw_Data');
+
+    XLSX.writeFile(wb, `${baseName}_${stamp}.xlsx`);
+    return;
+  }
+  // Fallback CSV with both Summary and Reference Raw Data if SheetJS CDN is blocked
+  const lines = [];
+  summaryAOA.forEach(r => lines.push(r.map(csvCell).join(',')));
+  lines.push('');
+  lines.push(csvCell('REFERENCE RAW DATA'));
+  rawAOA.forEach(r => lines.push(r.map(csvCell).join(',')));
   const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `${name}.csv`;
+  a.download = `${baseName}_${stamp}.csv`;
   document.body.appendChild(a);
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 150);
 }
 
+function downloadBoxExcel(tableId, name, scope){
+  const summaryAOA = tableToAOA(tableId);
+  if(!summaryAOA.length) return;
+  const rawRows = getReferenceRawRows(scope);
+  const rawAOA = rawRowsToAOA(rawRows);
+  exportTwoSheetExcel(summaryAOA, rawAOA, name);
+}
+
 function downloadCurrentDrawer(){
   if(!currentDrawerRows.length) return;
-  const headers = ['#','Trip ID','Vehicle No','Client','Branch','Foreman','Route','Final Touching','Late Hrs','Delay Band','Remarks'];
-  const lines = [headers.map(csvCell).join(',')];
-  currentDrawerRows.forEach((r, i) => {
-    lines.push([i+1, r.tripId||'', r.vehicle||'', r.client||'', r.branch||'', r.foreman||'', r.route||'', r.finalTouching||'', r.lateHrs||'', r.delayBand||'', r.reason||''].map(csvCell).join(','));
-  });
-  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `${currentDrawerFile}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 150);
+  const summaryAOA = [[$('drawerTitle').textContent, `Total Trips: ${currentDrawerRows.length}`]];
+  const rawAOA = rawRowsToAOA(currentDrawerRows);
+  exportTwoSheetExcel(summaryAOA, rawAOA, currentDrawerFile);
 }
 
 function matchesSearch(row, query){
@@ -1863,6 +1941,7 @@ function render(){
   const trimmedQ = searchQuery.trim();
   const isFiltered = trimmedQ.length > 0;
   const rows = isFiltered ? allRows.filter(r => matchesSearch(r, trimmedQ)) : allRows;
+  lastFilteredRows = rows;
 
   $('clearSearch').classList.toggle('hidden', !isFiltered);
   const statusEl = $('uploadStatus');
@@ -1932,11 +2011,13 @@ function render(){
   $('dashForemanTable').innerHTML = renderPerfRows(foremen, noMatchMsg);
 
   const top5Vehicles = vehicles.filter(v => v.delayed > 0).sort((a,b) => b.delayed - a.delayed || b.delayPct - a.delayPct).slice(0, 5);
+  lastTop5VehicleNames = top5Vehicles.map(v => v.name);
   $('topVehicleTable').innerHTML = top5Vehicles.map((v, i) => `
     <tr><td class="num">${i+1}</td><td class="col-name"><b>${esc(v.name)}</b></td><td class="num c-blue">${v.total}</td><td class="num c-ok">${v.onTime}</td><td class="num c-late">${v.delayed}</td><td class="num c-late">${v.delayPct}%</td><td class="num">${renderPerfCell(v.perf)}</td></tr>
   `).join('') || `<tr><td colspan="7" class="empty-cell">${noMatchMsg}</td></tr>`;
 
   const top3Routes = routes.filter(r => r.delayed > 0).sort((a,b) => b.delayed - a.delayed || b.delayPct - a.delayPct).slice(0, 3);
+  lastTop3RouteNames = top3Routes.map(r => r.name);
   $('topRouteTable').innerHTML = top3Routes.map((r, i) => `
     <tr><td class="num">${i+1}</td><td class="col-name"><b>${esc(r.name)}</b></td><td class="num c-blue">${r.total}</td><td class="num c-ok">${r.onTime}</td><td class="num c-late">${r.delayed}</td><td class="num c-late">${r.delayPct}%</td><td class="num">${renderPerfCell(r.perf)}</td></tr>
   `).join('') || `<tr><td colspan="7" class="empty-cell">${noMatchMsg}</td></tr>`;
