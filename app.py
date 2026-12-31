@@ -181,10 +181,39 @@ MONTH_MAP = {
 
 DELAY_BAND_ORDER = ["0-1 hrs", "1-2 hrs", "2-5 hrs", "5-10 hrs", "10 Above"]
 
+# AI One-Word Delay Reason Classifier Rules (priority order)
+AI_REASON_RULES: List[Tuple[str, Tuple[str, ...]]] = [
+    ("Tyre", ("tyre", "tire", "puncture", "puncher", "wheel", "flat")),
+    ("Breakdown", ("breakdown", "break down", "engine", "mechanical", "fault", "radiator", "clutch", "gear", "axle", "battery", "brake", "belt", "coolant", "leak", "repair", "workshop", "mechanic", "wire", "shaft")),
+    ("Accident", ("accident", "crash", "hit", "collision", "police", "challan")),
+    ("Traffic", ("traffic", "jam", "congestion", "rush", "block", "blocked", "toll", "no entry", "no-entry", "noentry", "diversion", "border", "checkpost", "check post", "barrier")),
+    ("Weather", ("rain", "fog", "weather", "storm", "flood", "waterlog", "heavy rain")),
+    ("Sleep", ("sleep", "sleeping", "rest", "nap", "fatigue", "tired", "sick", "sickness", "unwell", "fever", "personal", "food", "dinner", "lunch", "tea", "break", "dhaba")),
+    ("NoResponse", ("not responding", "no response", "switch off", "switched off", "not picking", "call not", "unreachable", "offline", "gps off", "phone off", "not reachable")),
+    ("Touching", ("touching", "hub halt", "mid route", "enroute stop", "route stop")),
+    ("Hold", ("hold", "halted", "halt", "stop at", "stopped at", "parked", "waiting", "wait", "stand", "standing")),
+    ("Unloading", ("unloading", "unload", "offload", "delivery queue", "dock")),
+    ("Loading", ("loading", "load", "late load", "material", "dispatch", "pickup")),
+    ("Fuel", ("fuel", "diesel", "cng", "petrol", "refuel", "tank")),
+    ("Paperwork", ("paper", "document", "eway", "e-way", "bill", "invoice", "lr", "pod", "permit", "rc", "docket")),
+    ("LateStart", ("late departure", "late start", "late out", "delayed start", "start late")),
+]
+
 DATA_DIR = os.path.dirname(os.path.abspath(__file__))
-SCHEMA_VERSION = 8
-SHARED_BACKUP_PATH = os.path.join(tempfile.gettempdir(), "fleet_dashboard_niteshapp_state_v8.json")
+SCHEMA_VERSION = 9
+SHARED_BACKUP_PATH = os.path.join(tempfile.gettempdir(), "fleet_dashboard_niteshapp_state_v9.json")
 STATE_LOCK = threading.Lock()
+
+
+def classify_one_word_reason(remark: str) -> str:
+    txt = str(remark or "").strip().lower()
+    if not txt or txt in BLANK_MARKERS or txt in {"delayed", "delay", "late"}:
+        return "Unspecified"
+    for label, keywords in AI_REASON_RULES:
+        for kw in keywords:
+            if kw in txt:
+                return label
+    return "Other"
 
 
 def norm(s: object) -> str:
@@ -779,6 +808,7 @@ def clean_rows(raw: List[Dict[str, str]]) -> Tuple[List[Dict[str, object]], Dict
         foreman = get_val(x, "foreman") or "Unassigned"
         delay_label = reason or late_hrs_display or ("Delayed" if is_delayed else "")
         delay_band = get_delay_band(late_hrs_float) if is_delayed else "On-Time"
+        ai_reason = classify_one_word_reason(delay_label) if is_delayed else "On-Time"
 
         out.append({
             "tripId": trip_id,
@@ -794,6 +824,7 @@ def clean_rows(raw: List[Dict[str, str]]) -> Tuple[List[Dict[str, object]], Dict
             "lateHrsFloat": late_hrs_float,
             "delayBand": delay_band,
             "reason": delay_label,
+            "aiReason": ai_reason,
             "delay": delay,
             "isClosed": True,
             "isDelayed": is_delayed,
@@ -848,6 +879,31 @@ def _group_stats(rows: List[Dict[str, object]], key: str) -> List[Dict[str, obje
     return out
 
 
+def _group_removal_stats(rows: List[Dict[str, object]], key: str) -> List[List[object]]:
+    # Group trips by (groupKey -> vehicle -> delay count)
+    grp_veh: Dict[str, Dict[str, int]] = {}
+    for r in rows:
+        g = str(r.get(key) or "Unknown")
+        v = str(r.get("vehicle") or "Unassigned")
+        if g not in grp_veh:
+            grp_veh[g] = {}
+        if v not in grp_veh[g]:
+            grp_veh[g][v] = 0
+        if r.get("isDelayed"):
+            grp_veh[g][v] += 1
+
+    out_rows = []
+    for g, vmap in grp_veh.items():
+        tot_drv = len(vmap)
+        rem = sum(1 for c in vmap.values() if c >= 3)
+        warn = sum(1 for c in vmap.values() if c == 2)
+        watch = sum(1 for c in vmap.values() if c == 1)
+        good = sum(1 for c in vmap.values() if c == 0)
+        out_rows.append([g, tot_drv, rem, warn, watch, good, f"{_pct(rem, tot_drv)}%"])
+    out_rows.sort(key=lambda x: (int(x[2]), int(x[3]), int(x[1])), reverse=True)
+    return [[i + 1, *r] for i, r in enumerate(out_rows)]
+
+
 def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str, str]:
     total = len(rows)
     delayed_rows = [r for r in rows if r.get("isDelayed")]
@@ -874,23 +930,33 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
         reverse=True,
     )[:3]
 
-    # Action Plan Summary (Driver/Vehicle based on delay counts)
+    # Action Plan Summary
     action_rows = []
     for v in sorted(_group_stats(rows, "vehicle"), key=lambda x: (int(x["delayed"]), int(x["total"])), reverse=True):
         dl = int(v["delayed"])
         if dl >= 3:
-            act_status = "Need to Remove"
-            note = "3+ delays — replace / remove driver"
+            act_status, note = "Need to Remove", "3+ delays — replace / remove driver"
         elif dl == 2:
-            act_status = "Warning (2 Times)"
-            note = "2 delays — issue final warning"
+            act_status, note = "Warning (2 Times)", "2 delays — issue final warning"
         elif dl == 1:
-            act_status = "Watch (1 Delay)"
-            note = "1 delay — counseling & tracking"
+            act_status, note = "Watch (1 Delay)", "1 delay — counseling & tracking"
         else:
-            act_status = "Good"
-            note = "No delay — keep up performance"
+            act_status, note = "Good", "No delay — keep up performance"
         action_rows.append([v["name"], v["total"], v["onTime"], dl, f"{v['delayPct']}%", act_status, note])
+
+    # AI One-Word Reason Summary
+    ai_map: Dict[str, Dict[str, object]] = {}
+    for r in delayed_rows:
+        w = str(r.get("aiReason") or classify_one_word_reason(str(r.get("reason") or "")))
+        if w not in ai_map:
+            ai_map[w] = {"word": w, "count": 0, "hrs": 0.0, "sample": str(r.get("reason") or "")[:90]}
+        ai_map[w]["count"] = int(ai_map[w]["count"]) + 1
+        ai_map[w]["hrs"] = float(ai_map[w]["hrs"]) + float(r.get("lateHrsFloat") or 0.0)
+    ai_rows = []
+    for i, x in enumerate(sorted(ai_map.values(), key=lambda z: int(z["count"]), reverse=True), start=1):
+        cnt = int(x["count"])
+        avg_h = round(float(x["hrs"]) / cnt, 2) if cnt else 0.0
+        ai_rows.append([i, x["word"], cnt, f"{_pct(cnt, delayed)}%", f"{avg_h} hrs", x["sample"]])
 
     try:
         from openpyxl import Workbook
@@ -984,15 +1050,24 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
             band_rows,
         )
         write_sheet(
+            "AI_Delay_Analysis", "AI Delay Remarks Analysis (One-Word Reason)",
+            ["#", "One-Word Reason", "Delay Trips", "% Share", "Avg Late Hrs", "Sample Remark"],
+            ai_rows,
+        )
+        write_sheet(
             "Action_Plan", "Action Plan — Driver/Vehicle Warning & Removal Status",
             ["Vehicle No / Driver", "Total Trips", "On-Time", "Delay Count", "Delay %", "Action Status", "Recommended Action"],
             action_rows,
         )
+        rem_headers = ["#", "Name", "Total Drivers", "Need to Remove (3+)", "Warning (2)", "Watch (1)", "Good (0)", "Removal %"]
+        write_sheet("Remove_Client_Wise", "Client Wise Driver Removal Summary", rem_headers, _group_removal_stats(rows, "client"))
+        write_sheet("Remove_Branch_Wise", "Branch Wise Driver Removal Summary", rem_headers, _group_removal_stats(rows, "branch"))
+        write_sheet("Remove_Foreman_Wise", "Foreman Wise Driver Removal Summary", rem_headers, _group_removal_stats(rows, "foreman"))
         write_sheet(
             "Delay_Trips_Raw", "Delay Trips Raw Data (Only Delayed)",
-            ["#", "Trip ID", "Vehicle No", "Client", "Branch (Controlling Staff)", "Foreman", "Route", "Final Touching", "Late Hrs", "Delay Band", "Remarks"],
+            ["#", "Trip ID", "Vehicle No", "Client", "Branch (Controlling Staff)", "Foreman", "Route", "Final Touching", "Late Hrs", "Delay Band", "AI Reason", "Remarks"],
             [
-                [i, r["tripId"], r["vehicle"], r["client"], r["branch"], r["foreman"], r["route"], r["finalTouching"], r["lateHrs"], r["delayBand"], r["reason"]]
+                [i, r["tripId"], r["vehicle"], r["client"], r["branch"], r["foreman"], r["route"], r["finalTouching"], r["lateHrs"], r["delayBand"], r.get("aiReason", ""), r["reason"]]
                 for i, r in enumerate(delayed_rows, start=1)
             ],
         )
@@ -1028,9 +1103,9 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
         )
         write_sheet(
             "All_Closed_Trips", "All Closed Trips Raw Data",
-            ["#", "Trip ID", "Vehicle No", "Client", "Branch (Controlling Staff)", "Foreman", "Route", "Final Touching", "Arrival Date", "Late Hrs", "Delay Band", "Status", "Remarks"],
+            ["#", "Trip ID", "Vehicle No", "Client", "Branch (Controlling Staff)", "Foreman", "Route", "Final Touching", "Arrival Date", "Late Hrs", "Delay Band", "AI Reason", "Status", "Remarks"],
             [
-                [i, r["tripId"], r["vehicle"], r["client"], r["branch"], r["foreman"], r["route"], r["finalTouching"], r.get("arrivalDate", ""), r["lateHrs"], r["delayBand"], "Delay" if r["isDelayed"] else "On-Time", r["reason"]]
+                [i, r["tripId"], r["vehicle"], r["client"], r["branch"], r["foreman"], r["route"], r["finalTouching"], r.get("arrivalDate", ""), r["lateHrs"], r["delayBand"], r.get("aiReason", ""), "Delay" if r["isDelayed"] else "On-Time", r["reason"]]
                 for i, r in enumerate(rows, start=1)
             ],
         )
@@ -1042,9 +1117,9 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
     except ImportError:
         out = io.StringIO()
         writer = csv.writer(out)
-        writer.writerow(["Trip ID", "Vehicle No", "Client", "Branch", "Foreman", "Route", "Final Touching", "Arrival Date", "Late Hrs", "Delay Band", "Status", "Remarks"])
+        writer.writerow(["Trip ID", "Vehicle No", "Client", "Branch", "Foreman", "Route", "Final Touching", "Arrival Date", "Late Hrs", "Delay Band", "AI Reason", "Status", "Remarks"])
         for r in rows:
-            writer.writerow([r["tripId"], r["vehicle"], r["client"], r["branch"], r["foreman"], r["route"], r["finalTouching"], r.get("arrivalDate", ""), r["lateHrs"], r["delayBand"], "Delay" if r["isDelayed"] else "On-Time", r["reason"]])
+            writer.writerow([r["tripId"], r["vehicle"], r["client"], r["branch"], r["foreman"], r["route"], r["finalTouching"], r.get("arrivalDate", ""), r["lateHrs"], r["delayBand"], r.get("aiReason", ""), "Delay" if r["isDelayed"] else "On-Time", r["reason"]])
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         return out.getvalue().encode("utf-8-sig"), f"Fleet_Dashboard_Report_{stamp}.csv", "text/csv"
 
@@ -1254,6 +1329,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   --red:#c43e35;
   --green:#0f7651;
   --amber:#b45309;
+  --purple:#6d28d9;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;width:100%;min-height:100%;overflow-x:hidden}
@@ -1444,6 +1520,20 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .policy-list{margin:6px 0 0;padding-left:18px;font-size:11.5px;line-height:1.6;color:#1e293b}
 .policy-list li{margin-bottom:4px}
 
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:13px;margin-bottom:13px}
+
+/* ---------- AI Analysis Top Banner ---------- */
+.ai-banner{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  background:linear-gradient(135deg, rgba(124,58,237,0.12), rgba(37,99,235,0.1));
+  border:1.5px solid rgba(124,58,237,0.28);border-radius:14px;padding:12px 15px;margin-bottom:13px;
+}
+.ai-badge{
+  display:inline-flex;align-items:center;gap:5px;background:linear-gradient(135deg,#7c3aed,#2563eb);
+  color:#fff;font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:999px;
+}
+.ai-stats{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;font-weight:700;color:#1e293b}
+
 /* Chart Card Styles */
 .chart-canvas-wrap{
   position:relative;height:255px;width:100%;
@@ -1509,18 +1599,20 @@ tbody tr.row-clickable{cursor:pointer}
 tbody tr.row-selected{background:rgba(37,99,235,0.12)!important}
 
 td.col-name, th.col-name{
-  white-space:normal;word-break:break-word;overflow-wrap:anywhere;line-height:1.25;min-width:100px;max-width:200px;
+  white-space:normal;word-break:break-word;overflow-wrap:anywhere;line-height:1.25;min-width:100px;max-width:210px;
 }
 .num{text-align:center;font-variant-numeric:tabular-nums}
 .c-ok{color:var(--green);font-weight:700}
 .c-late{color:var(--red);font-weight:700}
 .c-blue{color:var(--blue);font-weight:800}
+.c-purple{color:var(--purple);font-weight:700}
 
 .pill{display:inline-flex;align-items:center;justify-content:center;padding:2px 7px;border-radius:20px;font-weight:800;font-size:10px;white-space:nowrap}
 .ok{background:rgba(21,154,104,0.14);color:var(--green)}
 .late{background:rgba(229,72,77,0.14);color:var(--red)}
 .amber{background:rgba(217,119,6,0.14);color:var(--amber)}
 .blue{background:rgba(37,99,235,0.13);color:var(--blue)}
+.purple{background:rgba(124,58,237,0.13);color:var(--purple)}
 .empty-cell{text-align:center;color:#64748b;padding:15px 10px;font-size:11.5px}
 .dd-note{font-size:10px;color:var(--muted);margin-top:5px;text-align:right}
 .hidden{display:none!important}
@@ -1528,7 +1620,7 @@ td.col-name, th.col-name{
 @media(max-width:1180px){
   .summary-row{grid-template-columns:1fr 1fr}
   .band-box{grid-column:1 / -1}
-  .grid2,.policy-grid{grid-template-columns:1fr}
+  .grid2,.policy-grid,.grid3{grid-template-columns:1fr}
   .action-grid{grid-template-columns:repeat(2,1fr)}
 }
 @media(max-width:680px){
@@ -1573,6 +1665,7 @@ td.col-name, th.col-name{
     <div class="navitem" data-page="arrivals"><span class="ico">📅</span><span>Arrival Report</span></div>
     <div class="navitem" data-page="charts"><span class="ico">📊</span><span>Charts</span></div>
     <div class="navitem" data-page="actionplan"><span class="ico">🎯</span><span>Action Plan</span></div>
+    <div class="navitem" data-page="aianalysis"><span class="ico">✨</span><span>AI Analysis</span></div>
     <div class="navitem" data-page="utilisation"><span class="ico">🚚</span><span>Vehicle Utilisation</span></div>
   </nav>
 </aside>
@@ -1636,7 +1729,6 @@ td.col-name, th.col-name{
         </div>
       </div>
 
-      <!-- Shared Click-to-Toggle Dropdown Drawer -->
       <div class="status-dd hidden" id="statusDrawer">
         <div class="dd-head">
           <span class="dd-title" id="drawerTitle">Details</span>
@@ -1938,30 +2030,28 @@ td.col-name, th.col-name{
     <div class="grid2" id="chartsGrid"></div>
   </section>
 
-  <!-- NEW: ACTION PLAN TAB -->
+  <!-- ACTION PLAN TAB -->
   <section id="actionPlanSection" class="hidden">
-    <!-- Policy & Performance Improvement Cards -->
     <div class="policy-grid">
       <div class="card">
         <h3 class="section-title"><span>🚨 Driver Delay Escalation Policy</span></h3>
         <ul class="policy-list">
-          <li><b>1st Delay:</b> Immediate verbal counseling &amp; trip root-cause check (late departure, stoppage, or breakdown).</li>
+          <li><b>1st Delay:</b> Immediate verbal counseling &amp; trip root-cause check.</li>
           <li><b>2 Delays (Warning — 2 Times):</b> Formal written warning to driver &amp; foreman. Next trip monitored closely via GPS.</li>
-          <li><b>3 or More Delays (Need to Remove):</b> High-risk repeat offender — <b>Need to remove / replace this driver</b> to protect SLA &amp; client score.</li>
+          <li><b>3 or More Delays (Need to Remove):</b> Repeat offender — <b>Need to remove / replace this driver</b> to protect SLA &amp; client score.</li>
         </ul>
       </div>
       <div class="card">
         <h3 class="section-title"><span>📈 Performance Increase Kaise Hoga</span></h3>
         <ul class="policy-list">
           <li><b>Pre-trip Readiness:</b> Departure se 30 min pehle vehicle check, fuel, tyres &amp; driver rest confirm karein.</li>
-          <li><b>Repeat Offender Replacement:</b> 3+ delay wali vehicles/drivers ko immediately backup/verified driver se replace karein.</li>
-          <li><b>Top Delay Routes Focus:</b> Top 3 delay routes par night-halt / mid-route stoppage audits daily track karein.</li>
-          <li><b>Daily Branch &amp; Foreman Review:</b> Har subah Controlling Staff ke saath pichle din ke delays review karke preventive action close karein.</li>
+          <li><b>Repeat Offender Replacement:</b> 3+ delay wali vehicles/drivers ko verified backup driver se replace karein.</li>
+          <li><b>Top Delay Routes Focus:</b> Top 3 delay routes par night-halt / stoppage audits daily track karein.</li>
+          <li><b>Daily Branch &amp; Foreman Review:</b> Har subah Controlling Staff ke saath pichle din ke delays review karein.</li>
         </ul>
       </div>
     </div>
 
-    <!-- Clickable Action Summary KPIs -->
     <div class="action-grid">
       <button type="button" class="action-kpi ak-remove" data-act="remove">
         <span class="ak-title">🚫 Need to Remove (3+ Delays)</span>
@@ -1985,7 +2075,61 @@ td.col-name, th.col-name{
       </button>
     </div>
 
-    <!-- Action Plan Summary Table -->
+    <!-- 3 SEPARATE REMOVAL SUMMARY TABLES: Client Wise, Branch Wise, Foreman Wise -->
+    <div class="grid3">
+      <div class="card">
+        <h3 class="section-title">
+          <span>Client Wise — Driver Removal</span>
+          <span class="title-right"><span class="badge-count" id="remClientCnt"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('remClientTbl','Client_Driver_Removal','action_raw')">⬇ Excel</button></span>
+        </h3>
+        <div class="box-search-wrap">
+          <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="search" class="box-search" id="srch-rem-client" data-tbody="remClientTable" placeholder="Search client...">
+        </div>
+        <div class="tablewrap">
+          <table id="remClientTbl">
+            <thead><tr><th class="col-name">Client</th><th class="num">Drivers</th><th class="num">Remove (3+)</th><th class="num">Warn (2)</th><th class="num">Watch (1)</th><th class="num">Good</th><th class="num">Rem %</th></tr></thead>
+            <tbody id="remClientTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="section-title">
+          <span>Branch Wise — Driver Removal</span>
+          <span class="title-right"><span class="badge-count" id="remBranchCnt"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('remBranchTbl','Branch_Driver_Removal','action_raw')">⬇ Excel</button></span>
+        </h3>
+        <div class="box-search-wrap">
+          <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="search" class="box-search" id="srch-rem-branch" data-tbody="remBranchTable" placeholder="Search branch...">
+        </div>
+        <div class="tablewrap">
+          <table id="remBranchTbl">
+            <thead><tr><th class="col-name">Branch</th><th class="num">Drivers</th><th class="num">Remove (3+)</th><th class="num">Warn (2)</th><th class="num">Watch (1)</th><th class="num">Good</th><th class="num">Rem %</th></tr></thead>
+            <tbody id="remBranchTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="section-title">
+          <span>Foreman Wise — Driver Removal</span>
+          <span class="title-right"><span class="badge-count" id="remForemanCnt"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('remForemanTbl','Foreman_Driver_Removal','action_raw')">⬇ Excel</button></span>
+        </h3>
+        <div class="box-search-wrap">
+          <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="search" class="box-search" id="srch-rem-foreman" data-tbody="remForemanTable" placeholder="Search foreman...">
+        </div>
+        <div class="tablewrap">
+          <table id="remForemanTbl">
+            <thead><tr><th class="col-name">Foreman</th><th class="num">Drivers</th><th class="num">Remove (3+)</th><th class="num">Warn (2)</th><th class="num">Watch (1)</th><th class="num">Good</th><th class="num">Rem %</th></tr></thead>
+            <tbody id="remForemanTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Driver / Vehicle Action Plan Summary -->
     <div class="card section-gap">
       <h3 class="section-title">
         <span>Driver / Vehicle Action Plan Summary</span>
@@ -2017,7 +2161,7 @@ td.col-name, th.col-name{
       </div>
     </div>
 
-    <!-- Action Plan Raw Data Table (Filtered on click) -->
+    <!-- Action Plan Raw Data -->
     <div class="card" id="actionRawCard">
       <h3 class="section-title">
         <span>Action Plan Raw Data</span>
@@ -2037,6 +2181,90 @@ td.col-name, th.col-name{
         </table>
       </div>
       <div class="dd-note" id="actionRawNote"></div>
+    </div>
+  </section>
+
+  <!-- NEW: AI ANALYSIS TAB (One-Word Delay Remarks Reason Analysis) -->
+  <section id="aiAnalysisSection" class="hidden">
+    <div class="ai-banner">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <span class="ai-badge">✨ AI Remark Analyzer</span>
+        <span style="font-size:12px;font-weight:700;color:#1e293b">Delay remarks ko auto-read karke one-word reason breakdown</span>
+      </div>
+      <div class="ai-stats" id="aiSummaryStats"></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3 class="section-title">
+          <span>One-Word Delay Reason Table</span>
+          <span class="title-right">
+            <span class="badge-count" id="aiReasonCnt"></span>
+            <button type="button" class="dl-mini" onclick="downloadBoxExcel('aiReasonTbl','AI_Delay_Reasons','ai_raw')">⬇ Excel</button>
+          </span>
+        </h3>
+        <div class="box-search-wrap">
+          <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="search" class="box-search" id="srch-ai-reason" data-tbody="aiReasonTable" placeholder="Search one-word reason (Traffic, Tyre, Hold...)...">
+        </div>
+        <div class="tablewrap">
+          <table id="aiReasonTbl">
+            <thead>
+              <tr>
+                <th class="num">#</th>
+                <th class="col-name">One-Word Reason</th>
+                <th class="num">Delay Trips</th>
+                <th class="num">% Share</th>
+                <th class="num">Avg Late Hrs</th>
+                <th class="col-name">Sample Remark</th>
+              </tr>
+            </thead>
+            <tbody id="aiReasonTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="section-title"><span>AI Delay Reason Chart</span><span class="badge-count" id="aiChartMeta"></span></h3>
+        <div class="chart-canvas-wrap" style="height:290px">
+          <canvas id="canvas-ai-reasons"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="aiRawCard">
+      <h3 class="section-title">
+        <span>AI Analyzed Delay Remarks — Raw Data</span>
+        <span class="title-right">
+          <span class="badge-count" id="aiRawCount"></span>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('aiRawTbl','AI_Analyzed_Raw_Data','ai_raw')">⬇ Excel</button>
+        </span>
+      </h3>
+      <div class="box-search-wrap">
+        <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="search" class="box-search" id="srch-ai-raw" data-tbody="aiRawTable" placeholder="Search reason, vehicle, client, branch, foreman, remark...">
+      </div>
+      <div class="tablewrap tall">
+        <table id="aiRawTbl">
+          <thead>
+            <tr>
+              <th class="num">#</th>
+              <th class="num">One-Word Reason</th>
+              <th>Trip ID</th>
+              <th>Vehicle No</th>
+              <th class="col-name">Client</th>
+              <th class="col-name">Branch</th>
+              <th class="col-name">Foreman</th>
+              <th class="col-name">Route</th>
+              <th class="num">Late Hrs</th>
+              <th class="num">Band</th>
+              <th class="col-name">Full Delay Remark</th>
+            </tr>
+          </thead>
+          <tbody id="aiRawTable"></tbody>
+        </table>
+      </div>
+      <div class="dd-note" id="aiRawNote"></div>
     </div>
   </section>
 
@@ -2067,6 +2295,34 @@ const STATUS_IS_ERR = __INITIAL_STATUS_ERR__;
 const MAX_DD_ROWS = 1000;
 const BAND_ORDER = ['0-1 hrs', '1-2 hrs', '2-5 hrs', '5-10 hrs', '10 Above'];
 
+const AI_RULES_JS = [
+  ['Tyre', ['tyre','tire','puncture','puncher','wheel','flat']],
+  ['Breakdown', ['breakdown','break down','engine','mechanical','fault','radiator','clutch','gear','axle','battery','brake','belt','coolant','leak','repair','workshop','mechanic','wire','shaft']],
+  ['Accident', ['accident','crash','hit','collision','police','challan']],
+  ['Traffic', ['traffic','jam','congestion','rush','block','blocked','toll','no entry','no-entry','noentry','diversion','border','checkpost','check post','barrier']],
+  ['Weather', ['rain','fog','weather','storm','flood','waterlog','heavy rain']],
+  ['Sleep', ['sleep','sleeping','rest','nap','fatigue','tired','sick','sickness','unwell','fever','personal','food','dinner','lunch','tea','break','dhaba']],
+  ['NoResponse', ['not responding','no response','switch off','switched off','not picking','call not','unreachable','offline','gps off','phone off','not reachable']],
+  ['Touching', ['touching','hub halt','mid route','enroute stop','route stop']],
+  ['Hold', ['hold','halted','halt','stop at','stopped at','parked','waiting','wait','stand','standing']],
+  ['Unloading', ['unloading','unload','offload','delivery queue','dock']],
+  ['Loading', ['loading','load','late load','material','dispatch','pickup']],
+  ['Fuel', ['fuel','diesel','cng','petrol','refuel','tank']],
+  ['Paperwork', ['paper','document','eway','e-way','bill','invoice','lr','pod','permit','rc','docket']],
+  ['LateStart', ['late departure','late start','late out','delayed start','start late']]
+];
+
+function classifyOneWord(remark){
+  const txt = String(remark || '').trim().toLowerCase();
+  if(!txt || ['-','--','na','n/a','none','null','delayed','delay','late'].includes(txt)) return 'Unspecified';
+  for(const [label, kws] of AI_RULES_JS){
+    for(const kw of kws){
+      if(txt.includes(kw)) return label;
+    }
+  }
+  return 'Other';
+}
+
 function normalizeBand(r){
   if(!r || !r.isDelayed) return 'On-Time';
   const b = String(r.delayBand || '').trim();
@@ -2080,12 +2336,18 @@ function normalizeBand(r){
   if(h < 10) return '5-10 hrs';
   return '10 Above';
 }
-allRows.forEach(r => { r.delayBand = normalizeBand(r); });
+
+allRows.forEach(r => {
+  r.delayBand = normalizeBand(r);
+  r.aiReason = r.isDelayed ? (r.aiReason && r.aiReason !== 'On-Time' ? r.aiReason : classifyOneWord(r.reason)) : 'On-Time';
+});
 
 let selectedClientFilter = '';
 let selectedBranchFilter = '';
-let selectedActionCat = ''; // '', 'remove', 'warn', 'watch', 'good'
+let selectedActionCat = '';
 let selectedActionVehicle = '';
+let selectedActionGroup = null; // { kind: 'client'|'branch'|'foreman', value: '...' }
+let selectedAIReason = '';
 let arrFromDate = '';
 let arrToDate = '';
 let arrSelectedDate = '';
@@ -2095,6 +2357,7 @@ let currentDrawerFile = 'Trip_Details';
 let lastClientRawRows = [];
 let lastBranchRawRows = [];
 let lastActionRawRows = [];
+let lastAIRawRows = [];
 let lastArrivalRows = [];
 let lastTop5VehicleNames = [];
 let lastTop3RouteNames = [];
@@ -2104,7 +2367,7 @@ const chartQueries = {};
 const chartRawOpen = {};
 let chartDataCache = {};
 
-// ---------- Built-in Chart.js Data Labels Plugin (shows numbers on ALL charts) ----------
+// ---------- Built-in Chart.js Data Labels Plugin ----------
 const valueLabelPlugin = {
   id: 'valueLabelPlugin',
   afterDatasetsDraw(chart){
@@ -2196,13 +2459,13 @@ function tableToAOA(tableId){
 }
 
 function rawRowsToAOA(rows){
-  const header = ['#','Trip ID','Vehicle No','Client','Branch (Controlling Staff)','Foreman','Route','Final Touching','Arrival Date','Late Hrs','Delay Band','Status','Remarks'];
+  const header = ['#','Trip ID','Vehicle No','Client','Branch (Controlling Staff)','Foreman','Route','Final Touching','Arrival Date','Late Hrs','Delay Band','AI Reason','Status','Remarks'];
   const aoa = [header];
   rows.forEach((r, i) => {
     aoa.push([
       i + 1, r.tripId || '', r.vehicle || '', r.client || '', r.branch || '',
       r.foreman || '', r.route || '', r.finalTouching || '', isoToDisplay(getRowArrivalDate(r)),
-      r.lateHrs || '', r.delayBand || 'On-Time', r.isDelayed ? 'Delay' : 'On-Time', r.reason || ''
+      r.lateHrs || '', r.delayBand || 'On-Time', r.aiReason || 'On-Time', r.isDelayed ? 'Delay' : 'On-Time', r.reason || ''
     ]);
   });
   return aoa;
@@ -2225,6 +2488,7 @@ function getReferenceRawRows(scope){
   if(scope === 'client_raw') return lastClientRawRows;
   if(scope === 'branch_raw') return lastBranchRawRows;
   if(scope === 'action_raw') return lastActionRawRows;
+  if(scope === 'ai_raw') return lastAIRawRows;
   if(scope === 'top5_vehicle'){
     const set = new Set(lastTop5VehicleNames);
     return allRows.filter(r => set.has(r.vehicle));
@@ -2278,7 +2542,6 @@ function downloadCurrentDrawer(){
   exportTwoSheetExcel(summaryAOA, rawRowsToAOA(currentDrawerRows), currentDrawerFile);
 }
 
-// ---------- Send Mail Helper ----------
 function sendMailSummary(target){
   if(!allRows.length){
     alert('No data available to include in email.');
@@ -2297,44 +2560,35 @@ function sendMailSummary(target){
     subject = `Fleet Branch Performance Summary — ${total} Closed Trips (${perf}% On-Time)`;
     const stats = groupStats(allRows, 'branch').sort((a,b) => b.delayed - a.delayed || b.total - a.total);
     lines = [
-      'Dear Branch Team,',
-      '',
+      'Dear Branch Team,', '',
       'Please find below the latest Branch-wise (Controlling Staff) Trip Performance summary:',
-      `Overall: Total=${total} | On-Time=${onTime} (${perf}%) | Delay=${delayed} (${pct(delayed, total)}%)`,
-      '',
+      `Overall: Total=${total} | On-Time=${onTime} (${perf}%) | Delay=${delayed} (${pct(delayed, total)}%)`, '',
       'Branch | Total | On-Time | Delay | Delay % | Perf %',
       '----------------------------------------------------',
-      ...stats.map(x => `${x.name} | ${x.total} | ${x.onTime} | ${x.delayed} | ${x.delayPct}% | ${x.perf}%`),
-      '',
-      'Regards,',
-      'Fleet Operations Team'
+      ...stats.map(x => `${x.name} | ${x.total} | ${x.onTime} | ${x.delayed} | ${x.delayPct}% | ${x.perf}%`), '',
+      'Regards,', 'Fleet Operations Team'
     ];
   } else {
     subject = `Fleet Client Performance Update — ${total} Closed Trips (${perf}% On-Time)`;
     const stats = groupStats(allRows, 'client').sort((a,b) => b.total - a.total);
     lines = [
-      'Dear Client Team,',
-      '',
+      'Dear Client Team,', '',
       'Please find below the latest Client-wise Trip Performance summary:',
-      `Overall: Total=${total} | On-Time=${onTime} (${perf}%) | Delay=${delayed} (${pct(delayed, total)}%)`,
-      '',
+      `Overall: Total=${total} | On-Time=${onTime} (${perf}%) | Delay=${delayed} (${pct(delayed, total)}%)`, '',
       'Client | Total | On-Time | Delay | Delay % | Perf %',
       '----------------------------------------------------',
-      ...stats.map(x => `${x.name} | ${x.total} | ${x.onTime} | ${x.delayed} | ${x.delayPct}% | ${x.perf}%`),
-      '',
-      'Regards,',
-      'Fleet Operations Team'
+      ...stats.map(x => `${x.name} | ${x.total} | ${x.onTime} | ${x.delayed} | ${x.delayPct}% | ${x.perf}%`), '',
+      'Regards,', 'Fleet Operations Team'
     ];
   }
 
-  const body = lines.join('\n');
-  window.open(`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, '_blank');
+  window.open(`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join('\n'))}`, '_blank');
 }
 
 function rowMatchesQuery(r, q){
   const s = String(q || '').trim().toLowerCase();
   if(!s) return true;
-  const hay = `${r.tripId||''} ${r.vehicle||''} ${r.client||''} ${r.branch||''} ${r.foreman||''} ${r.route||''} ${r.finalTouching||''} ${r.delayBand||''} ${r.reason||''}`.toLowerCase();
+  const hay = `${r.tripId||''} ${r.vehicle||''} ${r.client||''} ${r.branch||''} ${r.foreman||''} ${r.route||''} ${r.finalTouching||''} ${r.delayBand||''} ${r.aiReason||''} ${r.reason||''}`.toLowerCase();
   return s.split(/\s+/).filter(Boolean).every(t => hay.includes(t));
 }
 
@@ -2549,47 +2803,78 @@ function renderArrivalReport(baseRows, noMatchMsg){
   $('arrivalRawNote').textContent = rawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${rawRows.length} trips` : '';
 }
 
-// ---------- ACTION PLAN TAB (2 Delays Warning, 3+ Delays Need to Remove + Click Raw Data) ----------
+// ---------- Action Plan: Group Driver Removal Summary Helper ----------
+function buildGroupRemovalStats(rows, key){
+  const grpVeh = {};
+  rows.forEach(r => {
+    const g = r[key] || 'Unknown';
+    const v = r.vehicle || 'Unassigned';
+    if(!grpVeh[g]) grpVeh[g] = {};
+    if(grpVeh[g][v] === undefined) grpVeh[g][v] = 0;
+    if(r.isDelayed) grpVeh[g][v]++;
+  });
+  return Object.entries(grpVeh).map(([name, vmap]) => {
+    const counts = Object.values(vmap);
+    const totalDrv = counts.length;
+    const rem = counts.filter(c => c >= 3).length;
+    const warn = counts.filter(c => c === 2).length;
+    const watch = counts.filter(c => c === 1).length;
+    const good = counts.filter(c => c === 0).length;
+    return { name, totalDrv, rem, warn, watch, good, remPct: pct(rem, totalDrv) };
+  }).sort((a, b) => b.rem - a.rem || b.warn - a.warn || b.totalDrv - a.totalDrv);
+}
+
+function renderRemovalTable(tbodyId, cntId, items, kind, emptyMsg){
+  $(cntId).textContent = items.length ? `(${items.length})` : '';
+  if(!items.length){
+    $(tbodyId).innerHTML = `<tr><td colspan="7" class="empty-cell">${emptyMsg}</td></tr>`;
+    return;
+  }
+  $(tbodyId).innerHTML = items.map(x => {
+    const isSel = selectedActionGroup && selectedActionGroup.kind === kind && selectedActionGroup.value === x.name;
+    return `
+      <tr class="row-clickable${isSel ? ' row-selected' : ''}" data-remkind="${kind}" data-remval="${esc(x.name)}" title="Click to filter raw data below">
+        <td class="col-name"><b>${esc(x.name)}</b></td>
+        <td class="num c-blue">${x.totalDrv}</td>
+        <td class="num">${x.rem > 0 ? `<span class="pill late">${x.rem}</span>` : '0'}</td>
+        <td class="num">${x.warn > 0 ? `<span class="pill amber">${x.warn}</span>` : '0'}</td>
+        <td class="num">${x.watch > 0 ? `<span class="pill blue">${x.watch}</span>` : '0'}</td>
+        <td class="num c-ok">${x.good}</td>
+        <td class="num"><span class="pill ${x.rem > 0 ? 'late' : 'ok'}">${x.remPct}%</span></td>
+      </tr>
+    `;
+  }).join('');
+}
+
+// ---------- ACTION PLAN TAB ----------
 function renderActionPlan(rows, noMatchMsg){
   const stats = groupStats(rows, 'vehicle')
     .map(x => {
-      let cat = 'good';
-      let badge = 'Good';
-      let pillCls = 'ok';
-      let rec = 'On-time track — maintain schedule';
+      let cat = 'good', badge = 'Good', pillCls = 'ok', rec = 'On-time track — maintain schedule';
       if(x.delayed >= 3){
-        cat = 'remove';
-        badge = 'Need to Remove';
-        pillCls = 'late';
-        rec = '3+ delays — remove / replace driver';
+        cat = 'remove'; badge = 'Need to Remove'; pillCls = 'late'; rec = '3+ delays — remove / replace driver';
       } else if(x.delayed === 2){
-        cat = 'warn';
-        badge = 'Warning (2 Times)';
-        pillCls = 'amber';
-        rec = '2 delays — final warning & GPS tracking';
+        cat = 'warn'; badge = 'Warning (2 Times)'; pillCls = 'amber'; rec = '2 delays — final warning & GPS tracking';
       } else if(x.delayed === 1){
-        cat = 'watch';
-        badge = 'Watch (1 Delay)';
-        pillCls = 'blue';
-        rec = '1 delay — counseling & root-cause check';
+        cat = 'watch'; badge = 'Watch (1 Delay)'; pillCls = 'blue'; rec = '1 delay — counseling & root-cause check';
       }
       return { ...x, cat, badge, pillCls, rec };
     })
     .sort((a, b) => b.delayed - a.delayed || b.total - a.total);
 
-  const removeList = stats.filter(x => x.cat === 'remove');
-  const warnList = stats.filter(x => x.cat === 'warn');
-  const watchList = stats.filter(x => x.cat === 'watch');
-  const goodList = stats.filter(x => x.cat === 'good');
-
-  $('actRemoveCnt').textContent = removeList.length;
-  $('actWarnCnt').textContent = warnList.length;
-  $('actWatchCnt').textContent = watchList.length;
-  $('actGoodCnt').textContent = goodList.length;
+  $('actRemoveCnt').textContent = stats.filter(x => x.cat === 'remove').length;
+  $('actWarnCnt').textContent = stats.filter(x => x.cat === 'warn').length;
+  $('actWatchCnt').textContent = stats.filter(x => x.cat === 'watch').length;
+  $('actGoodCnt').textContent = stats.filter(x => x.cat === 'good').length;
 
   document.querySelectorAll('.action-kpi').forEach(btn => {
     btn.classList.toggle('active', selectedActionCat === btn.dataset.act);
   });
+
+  // 3 Separate Tables: Client Wise, Branch Wise, Foreman Wise
+  renderRemovalTable('remClientTable', 'remClientCnt', buildGroupRemovalStats(rows, 'client'), 'client', noMatchMsg);
+  renderRemovalTable('remBranchTable', 'remBranchCnt', buildGroupRemovalStats(rows, 'branch'), 'branch', noMatchMsg);
+  renderRemovalTable('remForemanTable', 'remForemanCnt', buildGroupRemovalStats(rows, 'foreman'), 'foreman', noMatchMsg);
 
   const shownStats = selectedActionCat ? stats.filter(x => x.cat === selectedActionCat) : stats;
   $('actionPlanCount').textContent = selectedActionCat
@@ -2613,17 +2898,23 @@ function renderActionPlan(rows, noMatchMsg){
   }).join('') || `<tr><td colspan="8" class="empty-cell">${noMatchMsg}</td></tr>`;
 
   let rawRows = rows;
+  let filterLabel = '';
   if(selectedActionVehicle){
     rawRows = rows.filter(r => r.vehicle === selectedActionVehicle);
+    filterLabel = selectedActionVehicle;
+  } else if(selectedActionGroup){
+    rawRows = rows.filter(r => String(r[selectedActionGroup.kind] || 'Unknown') === selectedActionGroup.value);
+    filterLabel = `${selectedActionGroup.kind.toUpperCase()}: ${selectedActionGroup.value}`;
   } else if(selectedActionCat){
     const allowed = new Set(shownStats.map(x => x.name));
     rawRows = rows.filter(r => allowed.has(r.vehicle));
+    filterLabel = selectedActionCat.toUpperCase();
   }
   lastActionRawRows = rawRows;
 
-  $('actionRawCount').textContent = selectedActionVehicle
-    ? `(${rawRows.length} trips · ${selectedActionVehicle})`
-    : (selectedActionCat ? `(${rawRows.length} trips · ${selectedActionCat.toUpperCase()})` : `(${rawRows.length} trips)`);
+  $('actionRawCount').textContent = filterLabel
+    ? `(${rawRows.length} trips · ${filterLabel})`
+    : `(${rawRows.length} trips)`;
   $('actionRawTable').innerHTML = renderRawTripRows(rawRows, noMatchMsg);
   $('actionRawNote').textContent = rawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${rawRows.length} trips` : '';
 }
@@ -2633,9 +2924,27 @@ document.querySelectorAll('.action-kpi').forEach(btn => {
     const cat = btn.dataset.act || '';
     selectedActionCat = (selectedActionCat === cat) ? '' : cat;
     selectedActionVehicle = '';
+    selectedActionGroup = null;
     renderActionPlan(allRows, 'No data uploaded');
-    applyBoxSearchInput($('srch-action-plan'));
-    applyBoxSearchInput($('srch-action-raw'));
+    applyAllBoxSearches();
+  });
+});
+
+['remClientTable', 'remBranchTable', 'remForemanTable'].forEach(tid => {
+  $(tid).addEventListener('click', e => {
+    const tr = e.target.closest('tr[data-remkind]');
+    if(!tr) return;
+    const kind = tr.dataset.remkind;
+    const value = tr.dataset.remval;
+    if(selectedActionGroup && selectedActionGroup.kind === kind && selectedActionGroup.value === value){
+      selectedActionGroup = null;
+    } else {
+      selectedActionGroup = { kind, value };
+      selectedActionVehicle = '';
+    }
+    renderActionPlan(allRows, 'No data uploaded');
+    applyAllBoxSearches();
+    $('actionRawCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   });
 });
 
@@ -2644,11 +2953,128 @@ $('actionPlanTable').addEventListener('click', e => {
   if(!tr) return;
   const v = tr.dataset.actveh || '';
   selectedActionVehicle = (selectedActionVehicle === v) ? '' : v;
+  selectedActionGroup = null;
   renderActionPlan(allRows, 'No data uploaded');
-  applyBoxSearchInput($('srch-action-plan'));
-  applyBoxSearchInput($('srch-action-raw'));
+  applyAllBoxSearches();
   if(selectedActionVehicle){
     $('actionRawCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+});
+
+// ---------- AI ANALYSIS TAB (One-Word Delay Remarks Analysis) ----------
+function renderAIAnalysis(){
+  const delayRows = allRows.filter(r => r.isDelayed);
+  const totalDelay = delayRows.length;
+
+  const map = {};
+  delayRows.forEach(r => {
+    const word = r.aiReason || classifyOneWord(r.reason);
+    if(!map[word]){
+      map[word] = { word, count: 0, hrsSum: 0, sample: r.reason || '-' };
+    }
+    map[word].count++;
+    map[word].hrsSum += Number(r.lateHrsFloat || 0);
+  });
+
+  const list = Object.values(map)
+    .map(x => ({
+      ...x,
+      share: pct(x.count, totalDelay),
+      avgHrs: x.count ? Math.round((x.hrsSum / x.count) * 10) / 10 : 0
+    }))
+    .sort((a, b) => b.count - a.count);
+
+  const topReason = list.length ? `${list[0].word} (${list[0].count})` : '—';
+  $('aiSummaryStats').innerHTML = `
+    <span>Analyzed Delays: <b style="color:#dc2626">${totalDelay}</b></span>
+    <span>Unique Reasons: <b style="color:#2563eb">${list.length}</b></span>
+    <span>Top Reason: <b style="color:#6d28d9">${esc(topReason)}</b></span>
+  `;
+
+  $('aiReasonCnt').textContent = `(${list.length} reasons)`;
+  $('aiReasonTable').innerHTML = list.map((x, i) => {
+    const isSel = selectedAIReason === x.word;
+    const sampleShort = String(x.sample || '-').slice(0, 75);
+    return `
+      <tr class="row-clickable${isSel ? ' row-selected' : ''}" data-aireason="${esc(x.word)}" title="Click to filter raw remarks for ${esc(x.word)}">
+        <td class="num">${i + 1}</td>
+        <td class="col-name"><span class="pill purple">${esc(x.word)}</span></td>
+        <td class="num c-late"><b>${x.count}</b></td>
+        <td class="num">${x.share}%</td>
+        <td class="num">${x.avgHrs} hrs</td>
+        <td class="col-name">${esc(sampleShort)}</td>
+      </tr>
+    `;
+  }).join('') || `<tr><td colspan="6" class="empty-cell">No delayed remarks to analyze</td></tr>`;
+
+  const rawRows = selectedAIReason
+    ? delayRows.filter(r => (r.aiReason || classifyOneWord(r.reason)) === selectedAIReason)
+    : delayRows;
+  lastAIRawRows = rawRows;
+
+  $('aiRawCount').textContent = selectedAIReason
+    ? `(${rawRows.length} trips · ${selectedAIReason})`
+    : `(${rawRows.length} delayed trips)`;
+  $('aiRawTable').innerHTML = rawRows.slice(0, MAX_DD_ROWS).map((r, i) => `
+    <tr>
+      <td class="num">${i + 1}</td>
+      <td class="num"><span class="pill purple">${esc(r.aiReason || classifyOneWord(r.reason))}</span></td>
+      <td>${esc(r.tripId || '-')}</td>
+      <td><b>${esc(r.vehicle)}</b></td>
+      <td class="col-name">${esc(r.client)}</td>
+      <td class="col-name">${esc(r.branch)}</td>
+      <td class="col-name">${esc(r.foreman)}</td>
+      <td class="col-name">${esc(r.route)}</td>
+      <td class="num"><span class="pill late">${esc(r.lateHrs || 'Delayed')}</span></td>
+      <td class="num"><span class="pill amber">${esc(r.delayBand)}</span></td>
+      <td class="col-name">${esc(r.reason || '-')}</td>
+    </tr>
+  `).join('') || `<tr><td colspan="11" class="empty-cell">No matching delayed remarks</td></tr>`;
+  $('aiRawNote').textContent = rawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${rawRows.length} trips` : '';
+
+  // AI Reason Bar Chart with numbers
+  $('aiChartMeta').textContent = `${list.length} categories`;
+  const canvas = $('canvas-ai-reasons');
+  if(canvas && typeof Chart !== 'undefined'){
+    if(chartInstances['ai-reasons']) chartInstances['ai-reasons'].destroy();
+    const topChart = list.slice(0, 12);
+    chartInstances['ai-reasons'] = new Chart(canvas, {
+      type: 'bar',
+      data: {
+        labels: topChart.map(x => x.word),
+        datasets: [{
+          label: 'Delay Trips',
+          data: topChart.map(x => x.count),
+          backgroundColor: '#7c3aed',
+          borderRadius: 6
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        layout: { padding: { top: 18 } },
+        plugins: { legend: { display: false } },
+        scales: {
+          y: { beginAtZero: true, grace: '15%', ticks: { precision: 0, font: { size: 10 } } },
+          x: { ticks: { font: { size: 10, weight: 'bold' } } }
+        }
+      },
+      plugins: [valueLabelPlugin]
+    });
+  }
+
+  applyBoxSearchInput($('srch-ai-reason'));
+  applyBoxSearchInput($('srch-ai-raw'));
+}
+
+$('aiReasonTable').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-aireason]');
+  if(!tr) return;
+  const w = tr.dataset.aireason || '';
+  selectedAIReason = (selectedAIReason === w) ? '' : w;
+  renderAIAnalysis();
+  if(selectedAIReason){
+    $('aiRawCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 });
 
@@ -2754,12 +3180,7 @@ function renderSingleChart(id){
   const q = chartQueries[id] || '';
   const filtered = q.trim() ? allRows.filter(r => rowMatchesQuery(r, q)) : allRows;
 
-  let labels = [];
-  let onTimeData = [];
-  let delayData = [];
-  let summaryAOA = [];
-  let rawRows = filtered;
-  let metaText = '';
+  let labels = [], onTimeData = [], delayData = [], summaryAOA = [], rawRows = filtered, metaText = '';
 
   if(def.type === 'doughnut'){
     const delayed = filtered.filter(r => r.isDelayed).length;
@@ -3058,6 +3479,7 @@ const sectionMap = {
   arrivals:'arrivalsSection',
   charts:'chartsSection',
   actionplan:'actionPlanSection',
+  aianalysis:'aiAnalysisSection',
   utilisation:'utilisationSection'
 };
 const titleMap = {
@@ -3069,6 +3491,7 @@ const titleMap = {
   arrivals:'Arrival Report',
   charts:'Charts — Performance Overview',
   actionplan:'Action Plan — Warning & Removal',
+  aianalysis:'AI Analysis — Delay Remarks',
   utilisation:'Vehicle Utilisation'
 };
 
@@ -3083,6 +3506,8 @@ document.querySelectorAll('.navitem[data-page]').forEach(el => el.addEventListen
   $('pageTitle').textContent = titleMap[page] || 'Dashboard';
   if(page === 'charts'){
     setTimeout(renderAllCharts, 40);
+  } else if(page === 'aianalysis'){
+    setTimeout(renderAIAnalysis, 40);
   }
 }));
 
