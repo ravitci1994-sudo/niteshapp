@@ -879,8 +879,31 @@ def _group_stats(rows: List[Dict[str, object]], key: str) -> List[Dict[str, obje
     return out
 
 
+def _client_branch_delay_rows(rows: List[Dict[str, object]]) -> List[List[object]]:
+    mp: Dict[Tuple[str, str], Dict[str, object]] = {}
+    for r in rows:
+        c = str(r.get("client") or "Unknown")
+        b = str(r.get("branch") or "Unknown")
+        k = (c, b)
+        if k not in mp:
+            mp[k] = {"client": c, "branch": b, "total": 0, "onTime": 0, "delayed": 0, "hrs": 0.0}
+        mp[k]["total"] = int(mp[k]["total"]) + 1
+        if r.get("isDelayed"):
+            mp[k]["delayed"] = int(mp[k]["delayed"]) + 1
+            mp[k]["hrs"] = float(mp[k]["hrs"]) + float(r.get("lateHrsFloat") or 0.0)
+        else:
+            mp[k]["onTime"] = int(mp[k]["onTime"]) + 1
+    items = [x for x in mp.values() if int(x["delayed"]) > 0]
+    items.sort(key=lambda x: (int(x["delayed"]), _pct(int(x["delayed"]), int(x["total"])), int(x["total"])), reverse=True)
+    out = []
+    for i, x in enumerate(items, start=1):
+        tot, ot, dl = int(x["total"]), int(x["onTime"]), int(x["delayed"])
+        avg_h = round(float(x["hrs"]) / dl, 1) if dl else 0.0
+        out.append([i, x["client"], x["branch"], tot, ot, dl, f"{_pct(dl, tot)}%", f"{avg_h} hrs"])
+    return out
+
+
 def _group_removal_stats(rows: List[Dict[str, object]], key: str) -> List[List[object]]:
-    # Group trips by (groupKey -> vehicle -> delay count)
     grp_veh: Dict[str, Dict[str, int]] = {}
     for r in rows:
         g = str(r.get(key) or "Unknown")
@@ -919,6 +942,7 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
     branches = sorted(_group_stats(rows, "branch"), key=lambda x: int(x["total"]), reverse=True)
     foremen = sorted(_group_stats(rows, "foreman"), key=lambda x: int(x["total"]), reverse=True)
     arrivals = sorted(_group_stats(rows, "arrivalDate"), key=lambda x: str(x["name"]), reverse=True)
+    cb_delay_rows = _client_branch_delay_rows(rows)
     vehicles = sorted(
         [v for v in _group_stats(rows, "vehicle") if int(v["delayed"]) > 0],
         key=lambda x: (int(x["delayed"]), float(x["delayPct"])),
@@ -930,7 +954,6 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
         reverse=True,
     )[:3]
 
-    # Action Plan Summary
     action_rows = []
     for v in sorted(_group_stats(rows, "vehicle"), key=lambda x: (int(x["delayed"]), int(x["total"])), reverse=True):
         dl = int(v["delayed"])
@@ -944,7 +967,6 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
             act_status, note = "Good", "No delay — keep up performance"
         action_rows.append([v["name"], v["total"], v["onTime"], dl, f"{v['delayPct']}%", act_status, note])
 
-    # AI One-Word Reason Summary
     ai_map: Dict[str, Dict[str, object]] = {}
     for r in delayed_rows:
         w = str(r.get("aiReason") or classify_one_word_reason(str(r.get("reason") or "")))
@@ -1043,6 +1065,11 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
             "Overall_Performance", "Overall Performance Summary",
             ["Total Trips", "On-Time", "On-Time %", "Delay", "Delay %", "Performance %"],
             [[total, on_time, f"{_pct(on_time, total)}%", delayed, f"{_pct(delayed, total)}%", f"{_pct(on_time, total)}%"]],
+        )
+        write_sheet(
+            "Client_Branch_Delay", "Client & Branch Wise Delay Summary",
+            ["#", "Client", "Branch", "Total Trips", "On-Time", "Delay Trips", "Delay %", "Avg Late Hrs"],
+            cb_delay_rows,
         )
         write_sheet(
             "Delay_Band_Summary", "Delay Band Breakdown (0-1, 1-2, 2-5, 5-10, 10 Above)",
@@ -1392,12 +1419,13 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .status-msg{font-size:11px;color:var(--green);font-weight:600;margin-top:3px}
 .status-msg.err{color:var(--red)}
 
-/* ---------- Send Mail Buttons ---------- */
+/* ---------- Send Mail & WhatsApp Buttons ---------- */
 .mail-btn{
   border:none;border-radius:9px;padding:7.5px 13px;font-family:inherit;
   font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;
   display:inline-flex;align-items:center;gap:6px;transition:transform 0.16s ease, box-shadow 0.18s ease;
 }
+.mail-btn svg{width:14px;height:14px;flex-shrink:0;display:block}
 .mail-btn:hover{transform:translateY(-1px)}
 .mail-btn:active{transform:scale(0.97)}
 .mail-branch{
@@ -1407,6 +1435,10 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .mail-client{
   background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;
   box-shadow:0 6px 14px -8px rgba(124,58,237,0.55);
+}
+.mail-wa{
+  background:linear-gradient(135deg,#16a34a,#22c55e);color:#fff;
+  box-shadow:0 6px 14px -8px rgba(22,163,74,0.55);
 }
 
 /* ---------- Compact In-Box Search Bar (Strictly Isolated Per Box) ---------- */
@@ -1473,7 +1505,7 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .s-toggle{padding:1px 7px;border-radius:999px;background:rgba(15,23,42,0.06);color:#334155;font-size:9.5px;font-weight:800}
 .status-box.open .s-toggle{background:rgba(37,99,235,0.14);color:var(--blue)}
 
-/* Delay Band Card (No Heading, Vertically Centered) */
+/* Delay Band Card */
 .band-box{
   background:rgba(255,255,255,0.78);border:1.5px solid rgba(203,213,225,0.65);
   border-left:4px solid var(--amber);border-radius:11px;padding:9px 11px;
@@ -1677,8 +1709,18 @@ td.col-name, th.col-name{
       <div id="uploadStatus" class="status-msg"></div>
     </div>
     <div class="top-actions">
-      <button type="button" class="mail-btn mail-branch" onclick="sendMailSummary('branch')">✉ Send mail Branches</button>
-      <button type="button" class="mail-btn mail-client" onclick="sendMailSummary('client')">✉ Send mail to Client</button>
+      <button type="button" class="mail-btn mail-branch" onclick="sendMailSummary('branch')" title="Send Branch Performance Mail">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>
+        <span>Send mail Branches</span>
+      </button>
+      <button type="button" class="mail-btn mail-client" onclick="sendMailSummary('client')" title="Send Client Performance Mail">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>
+        <span>Send mail to Client</span>
+      </button>
+      <button type="button" class="mail-btn mail-wa" onclick="sendWhatsAppSummary()" title="Send Delay Summary on WhatsApp">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.05 0C5.5 0 .16 5.33.16 11.89c0 2.1.55 4.14 1.59 5.95L0 24l6.33-1.66a11.85 11.85 0 0 0 5.72 1.46h.01c6.55 0 11.89-5.34 11.89-11.9 0-3.18-1.24-6.16-3.43-8.42zM12.06 21.8h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.76.99 1-3.66-.24-.38a9.84 9.84 0 0 1-1.51-5.27c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.13 1.03 7 2.9a9.83 9.83 0 0 1 2.9 7c0 5.46-4.44 9.9-9.89 9.9zm5.43-7.41c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.64.07-.3-.15-1.26-.46-2.39-1.48-.88-.79-1.48-1.76-1.65-2.06-.17-.3-.02-.46.13-.6.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.42-.07-.12-.27-.2-.57-.35z"/></svg>
+        <span>WhatsApp</span>
+      </button>
     </div>
   </div>
 
@@ -1940,21 +1982,54 @@ td.col-name, th.col-name{
     </div>
   </section>
 
-  <!-- DELAY REPORT TAB -->
-  <section id="delaysSection" class="card hidden">
-    <h3 class="section-title">
-      <span>Delay Report</span>
-      <span class="title-right"><span class="badge-count" id="delayCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('delaysTbl','Delay_Report','delayed')">⬇ Excel</button></span>
-    </h3>
-    <div class="box-search-wrap">
-      <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-      <input type="search" class="box-search" id="srch-delays" data-tbody="delaysTable" placeholder="Search vehicle, client, branch, foreman, band, remarks...">
+  <!-- DELAY REPORT TAB (Client & Branch Wise Delay Summary + Raw Delay Trips) -->
+  <section id="delaysSection" class="hidden">
+    <div class="card section-gap">
+      <h3 class="section-title">
+        <span>Client &amp; Branch Wise Delay Summary</span>
+        <span class="title-right">
+          <span class="badge-count" id="delayCBCount"></span>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('delayCBTbl','Client_Branch_Wise_Delay','delay_cb')">⬇ Excel</button>
+        </span>
+      </h3>
+      <div class="box-search-wrap">
+        <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="search" class="box-search" id="srch-delay-cb" data-tbody="delayCBTable" placeholder="Search client or branch (click row to filter raw data below)...">
+      </div>
+      <div class="tablewrap">
+        <table id="delayCBTbl">
+          <thead>
+            <tr>
+              <th class="num">#</th>
+              <th class="col-name">Client</th>
+              <th class="col-name">Branch</th>
+              <th class="num">Total Trips</th>
+              <th class="num">On-Time</th>
+              <th class="num">Delay Trips</th>
+              <th class="num">Delay %</th>
+              <th class="num">Avg Late Hrs</th>
+            </tr>
+          </thead>
+          <tbody id="delayCBTable"></tbody>
+        </table>
+      </div>
     </div>
-    <div class="tablewrap tall">
-      <table id="delaysTbl">
-        <thead><tr><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th><th class="col-name">Final Touching</th><th class="num">Late Hrs</th><th class="num">Band</th><th class="col-name">Remarks</th></tr></thead>
-        <tbody id="delaysTable"></tbody>
-      </table>
+
+    <div class="card">
+      <h3 class="section-title">
+        <span>Delay Report</span>
+        <span class="title-right"><span class="badge-count" id="delayCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('delaysTbl','Delay_Report','delay_cb')">⬇ Excel</button></span>
+      </h3>
+      <div class="box-search-wrap">
+        <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="search" class="box-search" id="srch-delays" data-tbody="delaysTable" placeholder="Search vehicle, client, branch, foreman, band, remarks...">
+      </div>
+      <div class="tablewrap tall">
+        <table id="delaysTbl">
+          <thead><tr><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th><th class="col-name">Final Touching</th><th class="num">Late Hrs</th><th class="num">Band</th><th class="col-name">Remarks</th></tr></thead>
+          <tbody id="delaysTable"></tbody>
+        </table>
+      </div>
     </div>
   </section>
 
@@ -2075,7 +2150,6 @@ td.col-name, th.col-name{
       </button>
     </div>
 
-    <!-- 3 SEPARATE REMOVAL SUMMARY TABLES: Client Wise, Branch Wise, Foreman Wise -->
     <div class="grid3">
       <div class="card">
         <h3 class="section-title">
@@ -2129,7 +2203,6 @@ td.col-name, th.col-name{
       </div>
     </div>
 
-    <!-- Driver / Vehicle Action Plan Summary -->
     <div class="card section-gap">
       <h3 class="section-title">
         <span>Driver / Vehicle Action Plan Summary</span>
@@ -2161,7 +2234,6 @@ td.col-name, th.col-name{
       </div>
     </div>
 
-    <!-- Action Plan Raw Data -->
     <div class="card" id="actionRawCard">
       <h3 class="section-title">
         <span>Action Plan Raw Data</span>
@@ -2184,7 +2256,7 @@ td.col-name, th.col-name{
     </div>
   </section>
 
-  <!-- NEW: AI ANALYSIS TAB (One-Word Delay Remarks Reason Analysis) -->
+  <!-- AI ANALYSIS TAB -->
   <section id="aiAnalysisSection" class="hidden">
     <div class="ai-banner">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
@@ -2344,9 +2416,10 @@ allRows.forEach(r => {
 
 let selectedClientFilter = '';
 let selectedBranchFilter = '';
+let selectedDelayCB = null;
 let selectedActionCat = '';
 let selectedActionVehicle = '';
-let selectedActionGroup = null; // { kind: 'client'|'branch'|'foreman', value: '...' }
+let selectedActionGroup = null;
 let selectedAIReason = '';
 let arrFromDate = '';
 let arrToDate = '';
@@ -2356,6 +2429,7 @@ let currentDrawerRows = [];
 let currentDrawerFile = 'Trip_Details';
 let lastClientRawRows = [];
 let lastBranchRawRows = [];
+let lastDelayCBRows = [];
 let lastActionRawRows = [];
 let lastAIRawRows = [];
 let lastArrivalRows = [];
@@ -2367,7 +2441,6 @@ const chartQueries = {};
 const chartRawOpen = {};
 let chartDataCache = {};
 
-// ---------- Built-in Chart.js Data Labels Plugin ----------
 const valueLabelPlugin = {
   id: 'valueLabelPlugin',
   afterDatasetsDraw(chart){
@@ -2484,6 +2557,7 @@ function autoColWidths(aoa){
 
 function getReferenceRawRows(scope){
   if(scope === 'delayed') return allRows.filter(r => r.isDelayed);
+  if(scope === 'delay_cb') return lastDelayCBRows;
   if(scope === 'arrival') return lastArrivalRows;
   if(scope === 'client_raw') return lastClientRawRows;
   if(scope === 'branch_raw') return lastBranchRawRows;
@@ -2542,6 +2616,31 @@ function downloadCurrentDrawer(){
   exportTwoSheetExcel(summaryAOA, rawRowsToAOA(currentDrawerRows), currentDrawerFile);
 }
 
+function buildClientBranchDelayStats(rows){
+  const map = {};
+  rows.forEach(r => {
+    const client = r.client || 'Unknown';
+    const branch = r.branch || 'Unknown';
+    const key = `${client}|||${branch}`;
+    if(!map[key]) map[key] = { client, branch, total: 0, onTime: 0, delayed: 0, hrsSum: 0 };
+    map[key].total++;
+    if(r.isDelayed){
+      map[key].delayed++;
+      map[key].hrsSum += Number(r.lateHrsFloat || 0);
+    } else {
+      map[key].onTime++;
+    }
+  });
+  return Object.values(map)
+    .filter(x => x.delayed > 0)
+    .map(x => ({
+      ...x,
+      delayPct: pct(x.delayed, x.total),
+      avgHrs: x.delayed ? Math.round((x.hrsSum / x.delayed) * 10) / 10 : 0
+    }))
+    .sort((a, b) => b.delayed - a.delayed || b.delayPct - a.delayPct || b.total - a.total);
+}
+
 function sendMailSummary(target){
   if(!allRows.length){
     alert('No data available to include in email.');
@@ -2583,6 +2682,33 @@ function sendMailSummary(target){
   }
 
   window.open(`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join('\n'))}`, '_blank');
+}
+
+function sendWhatsAppSummary(){
+  if(!allRows.length){
+    alert('No data available to send on WhatsApp.');
+    return;
+  }
+  const total = allRows.length;
+  const delayTrips = allRows.filter(r => r.isDelayed);
+  const delayed = delayTrips.length;
+  const onTime = total - delayed;
+  const perf = pct(onTime, total);
+  const allCB = buildClientBranchDelayStats(allRows);
+  const cbList = allCB.slice(0, 15);
+
+  const lines = [
+    '*Fleet Delay & Performance Summary*',
+    `Total Closed: *${total}* | On-Time: *${onTime}* (${perf}%) | Delay: *${delayed}* (${pct(delayed, total)}%)`,
+    '',
+    '*Client & Branch Wise Delay:*',
+    ...cbList.map((x, i) => `${i + 1}. ${x.client} (${x.branch}) — *${x.delayed}*/${x.total} (${x.delayPct}%)`),
+    cbList.length < allCB.length ? `...and ${allCB.length - cbList.length} more in dashboard` : '',
+    '',
+    '— Fleet Operations'
+  ].filter(Boolean);
+
+  window.open(`https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`, '_blank');
 }
 
 function rowMatchesQuery(r, q){
@@ -2803,7 +2929,6 @@ function renderArrivalReport(baseRows, noMatchMsg){
   $('arrivalRawNote').textContent = rawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${rawRows.length} trips` : '';
 }
 
-// ---------- Action Plan: Group Driver Removal Summary Helper ----------
 function buildGroupRemovalStats(rows, key){
   const grpVeh = {};
   rows.forEach(r => {
@@ -2846,7 +2971,6 @@ function renderRemovalTable(tbodyId, cntId, items, kind, emptyMsg){
   }).join('');
 }
 
-// ---------- ACTION PLAN TAB ----------
 function renderActionPlan(rows, noMatchMsg){
   const stats = groupStats(rows, 'vehicle')
     .map(x => {
@@ -2871,7 +2995,6 @@ function renderActionPlan(rows, noMatchMsg){
     btn.classList.toggle('active', selectedActionCat === btn.dataset.act);
   });
 
-  // 3 Separate Tables: Client Wise, Branch Wise, Foreman Wise
   renderRemovalTable('remClientTable', 'remClientCnt', buildGroupRemovalStats(rows, 'client'), 'client', noMatchMsg);
   renderRemovalTable('remBranchTable', 'remBranchCnt', buildGroupRemovalStats(rows, 'branch'), 'branch', noMatchMsg);
   renderRemovalTable('remForemanTable', 'remForemanCnt', buildGroupRemovalStats(rows, 'foreman'), 'foreman', noMatchMsg);
@@ -2961,7 +3084,6 @@ $('actionPlanTable').addEventListener('click', e => {
   }
 });
 
-// ---------- AI ANALYSIS TAB (One-Word Delay Remarks Analysis) ----------
 function renderAIAnalysis(){
   const delayRows = allRows.filter(r => r.isDelayed);
   const totalDelay = delayRows.length;
@@ -3032,7 +3154,6 @@ function renderAIAnalysis(){
   `).join('') || `<tr><td colspan="11" class="empty-cell">No matching delayed remarks</td></tr>`;
   $('aiRawNote').textContent = rawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${rawRows.length} trips` : '';
 
-  // AI Reason Bar Chart with numbers
   $('aiChartMeta').textContent = `${list.length} categories`;
   const canvas = $('canvas-ai-reasons');
   if(canvas && typeof Chart !== 'undefined'){
@@ -3078,7 +3199,6 @@ $('aiReasonTable').addEventListener('click', e => {
   }
 });
 
-// ---------- CHARTS TAB ----------
 const CHART_DEFS = [
   { id: 'overall', title: 'Overall Performance Chart', placeholder: 'Search overall trips only...', type: 'doughnut' },
   { id: 'delayband', title: 'Delay Band Chart (0-1, 1-2, 2-5, 5-10, 10 Above)', placeholder: 'Search delay trips only...', type: 'band' },
@@ -3414,8 +3534,33 @@ function render(){
   $('branchRawTable').innerHTML = renderRawTripRows(branchRawRows, noMatchMsg);
   $('branchRawNote').textContent = branchRawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${branchRawRows.length} trips` : '';
 
-  $('delayCount').textContent = `(${delayTrips.length} delayed trips)`;
-  $('delaysTable').innerHTML = delayTrips.slice(0, MAX_DD_ROWS).map(r => `
+  const delayCBStats = buildClientBranchDelayStats(rows);
+  $('delayCBCount').textContent = `(${delayCBStats.length} client-branch pairs)`;
+  $('delayCBTable').innerHTML = delayCBStats.map((x, i) => {
+    const isSel = selectedDelayCB && selectedDelayCB.client === x.client && selectedDelayCB.branch === x.branch;
+    return `
+      <tr class="row-clickable${isSel ? ' row-selected' : ''}" data-cbclient="${esc(x.client)}" data-cbbranch="${esc(x.branch)}" title="Click to filter delayed trips below">
+        <td class="num">${i + 1}</td>
+        <td class="col-name"><b>${esc(x.client)}</b></td>
+        <td class="col-name">${esc(x.branch)}</td>
+        <td class="num c-blue">${x.total}</td>
+        <td class="num c-ok">${x.onTime}</td>
+        <td class="num"><span class="pill late">${x.delayed}</span></td>
+        <td class="num c-late">${x.delayPct}%</td>
+        <td class="num">${x.avgHrs} hrs</td>
+      </tr>
+    `;
+  }).join('') || `<tr><td colspan="8" class="empty-cell">${noMatchMsg}</td></tr>`;
+
+  const shownDelayTrips = selectedDelayCB
+    ? delayTrips.filter(r => (r.client || 'Unknown') === selectedDelayCB.client && (r.branch || 'Unknown') === selectedDelayCB.branch)
+    : delayTrips;
+  lastDelayCBRows = shownDelayTrips;
+
+  $('delayCount').textContent = selectedDelayCB
+    ? `(${shownDelayTrips.length} delayed trips · ${selectedDelayCB.client} / ${selectedDelayCB.branch})`
+    : `(${shownDelayTrips.length} delayed trips)`;
+  $('delaysTable').innerHTML = shownDelayTrips.slice(0, MAX_DD_ROWS).map(r => `
     <tr>
       <td>${esc(r.tripId||'-')}</td><td><b>${esc(r.vehicle)}</b></td>
       <td class="col-name">${esc(r.client)}</td><td class="col-name">${esc(r.branch)}</td>
@@ -3452,6 +3597,19 @@ $('branchesTable').addEventListener('click', e => {
   if(!tr) return;
   const name = tr.dataset.branch || '';
   selectedBranchFilter = (selectedBranchFilter.trim().toLowerCase() === name.trim().toLowerCase()) ? '' : name;
+  render();
+});
+
+$('delayCBTable').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-cbclient]');
+  if(!tr) return;
+  const client = tr.dataset.cbclient || '';
+  const branch = tr.dataset.cbbranch || '';
+  if(selectedDelayCB && selectedDelayCB.client === client && selectedDelayCB.branch === branch){
+    selectedDelayCB = null;
+  } else {
+    selectedDelayCB = { client, branch };
+  }
   render();
 });
 
