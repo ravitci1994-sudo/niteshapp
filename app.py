@@ -19,7 +19,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-# ---------- Light Aurora Styling for Streamlit Chrome & Upload Bar ----------
+# ---------- Light Aurora Styling & Compact File Icon ----------
 st.markdown(
     """
     <style>
@@ -43,32 +43,53 @@ st.markdown(
       }
       .block-container,
       section[data-testid="stMain"] .block-container {
-        padding: 8px 14px 4px !important;
+        padding: 6px 12px 4px !important;
         margin: 0 !important;
         max-width: 100% !important;
         width: 100% !important;
       }
-      [data-testid="stExpander"] {
-        background: rgba(255,255,255,0.78) !important;
-        backdrop-filter: blur(14px) !important;
-        -webkit-backdrop-filter: blur(14px) !important;
-        border: 1px solid rgba(255,255,255,0.85) !important;
-        border-radius: 12px !important;
-        box-shadow: 0 6px 20px -12px rgba(23,35,59,0.16) !important;
-        margin-bottom: 6px !important;
+      [data-testid="stVerticalBlock"] {
+        gap: 0.35rem !important;
       }
-      [data-testid="stExpander"] summary,
-      [data-testid="stExpander"] summary *,
-      [data-testid="stExpander"] label,
-      [data-testid="stExpander"] p,
-      [data-testid="stExpander"] span,
-      [data-testid="stExpander"] small {
+      [data-testid="stPopover"] {
+        width: fit-content !important;
+        display: inline-block !important;
+      }
+      [data-testid="stPopover"] > button {
+        width: 38px !important;
+        min-width: 38px !important;
+        height: 36px !important;
+        padding: 0 !important;
+        border-radius: 10px !important;
+        background: rgba(255,255,255,0.88) !important;
+        border: 1px solid rgba(37,99,235,0.38) !important;
+        color: #17233b !important;
+        font-size: 16px !important;
+        box-shadow: 0 4px 14px -6px rgba(23,35,59,0.24) !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+      [data-testid="stPopover"] > button:hover {
+        background: #ffffff !important;
+        border-color: #2563eb !important;
+      }
+      [data-testid="stPopover"] > button svg {
+        display: none !important;
+      }
+      [data-testid="stPopoverBody"] {
+        background: rgba(255,255,255,0.97) !important;
+        color: #17233b !important;
+        border-radius: 12px !important;
+        border: 1px solid rgba(203,213,225,0.9) !important;
+      }
+      [data-testid="stPopoverBody"] * {
         color: #17233b !important;
       }
       [data-testid="stFileUploader"] section {
-        background: rgba(241,245,249,0.88) !important;
+        background: rgba(241,245,249,0.92) !important;
         border: 1px dashed rgba(37,99,235,0.45) !important;
-        border-radius: 12px !important;
+        border-radius: 10px !important;
       }
       [data-testid="stFileUploader"] section * { color: #1e293b !important; }
       [data-testid="stFileUploader"] button {
@@ -80,24 +101,13 @@ st.markdown(
       }
       div.stButton > button {
         width: 100% !important;
-        border-radius: 10px !important;
+        border-radius: 9px !important;
         font-weight: 700 !important;
-        font-size: 12.5px !important;
-        padding: 0.42rem 0.85rem !important;
-        border: 1px solid rgba(229,72,77,0.28) !important;
-        background: rgba(255,235,238,0.94) !important;
+        font-size: 12px !important;
+        padding: 0.4rem 0.8rem !important;
+        border: 1px solid rgba(229,72,77,0.3) !important;
+        background: rgba(255,235,238,0.95) !important;
         color: #b4232b !important;
-      }
-      div.stDownloadButton > button {
-        width: 100% !important;
-        border-radius: 10px !important;
-        font-weight: 700 !important;
-        font-size: 12.5px !important;
-        padding: 0.45rem 0.9rem !important;
-        border: none !important;
-        background: linear-gradient(135deg,#0f7651,#159a68) !important;
-        color: #ffffff !important;
-        box-shadow: 0 6px 16px -8px rgba(15,118,81,0.5) !important;
       }
       iframe {
         width: 100% !important;
@@ -108,7 +118,7 @@ st.markdown(
       }
       @media (max-width: 680px) {
         .block-container,
-        section[data-testid="stMain"] .block-container { padding: 6px 6px 2px !important; }
+        section[data-testid="stMain"] .block-container { padding: 5px 6px 2px !important; }
         iframe { border-radius: 12px !important; }
       }
     </style>
@@ -179,9 +189,6 @@ MONTH_MAP = {
     "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
 }
 
-DELAY_BAND_ORDER = ["0-1 hrs", "1-2 hrs", "2-5 hrs", "5-10 hrs", "10 Above"]
-
-# AI One-Word Delay Reason Classifier Rules (priority order)
 AI_REASON_RULES: List[Tuple[str, Tuple[str, ...]]] = [
     ("Tyre", ("tyre", "tire", "puncture", "puncher", "wheel", "flat")),
     ("Breakdown", ("breakdown", "break down", "engine", "mechanical", "fault", "radiator", "clutch", "gear", "axle", "battery", "brake", "belt", "coolant", "leak", "repair", "workshop", "mechanic", "wire", "shaft")),
@@ -857,300 +864,6 @@ def merge_rows(base: List[Dict[str, object]], incoming: List[Dict[str, object]])
     return merged
 
 
-def _pct(a: int, b: int) -> float:
-    return round((a / b) * 100, 1) if b else 0.0
-
-
-def _group_stats(rows: List[Dict[str, object]], key: str) -> List[Dict[str, object]]:
-    mp: Dict[str, Dict[str, object]] = {}
-    for r in rows:
-        k = str(r.get(key) or "Unknown")
-        if k not in mp:
-            mp[k] = {"name": k, "total": 0, "onTime": 0, "delayed": 0}
-        mp[k]["total"] = int(mp[k]["total"]) + 1
-        if r.get("isDelayed"):
-            mp[k]["delayed"] = int(mp[k]["delayed"]) + 1
-        else:
-            mp[k]["onTime"] = int(mp[k]["onTime"]) + 1
-    out = []
-    for x in mp.values():
-        tot, ot, dl = int(x["total"]), int(x["onTime"]), int(x["delayed"])
-        out.append({**x, "delayPct": _pct(dl, tot), "perfPct": _pct(ot, tot)})
-    return out
-
-
-def _client_branch_delay_rows(rows: List[Dict[str, object]]) -> List[List[object]]:
-    mp: Dict[Tuple[str, str], Dict[str, object]] = {}
-    for r in rows:
-        c = str(r.get("client") or "Unknown")
-        b = str(r.get("branch") or "Unknown")
-        k = (c, b)
-        if k not in mp:
-            mp[k] = {"client": c, "branch": b, "total": 0, "onTime": 0, "delayed": 0, "hrs": 0.0}
-        mp[k]["total"] = int(mp[k]["total"]) + 1
-        if r.get("isDelayed"):
-            mp[k]["delayed"] = int(mp[k]["delayed"]) + 1
-            mp[k]["hrs"] = float(mp[k]["hrs"]) + float(r.get("lateHrsFloat") or 0.0)
-        else:
-            mp[k]["onTime"] = int(mp[k]["onTime"]) + 1
-    items = [x for x in mp.values() if int(x["delayed"]) > 0]
-    items.sort(key=lambda x: (int(x["delayed"]), _pct(int(x["delayed"]), int(x["total"])), int(x["total"])), reverse=True)
-    out = []
-    for i, x in enumerate(items, start=1):
-        tot, ot, dl = int(x["total"]), int(x["onTime"]), int(x["delayed"])
-        avg_h = round(float(x["hrs"]) / dl, 1) if dl else 0.0
-        out.append([i, x["client"], x["branch"], tot, ot, dl, f"{_pct(dl, tot)}%", f"{avg_h} hrs"])
-    return out
-
-
-def _group_removal_stats(rows: List[Dict[str, object]], key: str) -> List[List[object]]:
-    grp_veh: Dict[str, Dict[str, int]] = {}
-    for r in rows:
-        g = str(r.get(key) or "Unknown")
-        v = str(r.get("vehicle") or "Unassigned")
-        if g not in grp_veh:
-            grp_veh[g] = {}
-        if v not in grp_veh[g]:
-            grp_veh[g][v] = 0
-        if r.get("isDelayed"):
-            grp_veh[g][v] += 1
-
-    out_rows = []
-    for g, vmap in grp_veh.items():
-        tot_drv = len(vmap)
-        rem = sum(1 for c in vmap.values() if c >= 3)
-        warn = sum(1 for c in vmap.values() if c == 2)
-        watch = sum(1 for c in vmap.values() if c == 1)
-        good = sum(1 for c in vmap.values() if c == 0)
-        out_rows.append([g, tot_drv, rem, warn, watch, good, f"{_pct(rem, tot_drv)}%"])
-    out_rows.sort(key=lambda x: (int(x[2]), int(x[3]), int(x[1])), reverse=True)
-    return [[i + 1, *r] for i, r in enumerate(out_rows)]
-
-
-def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str, str]:
-    total = len(rows)
-    delayed_rows = [r for r in rows if r.get("isDelayed")]
-    delayed = len(delayed_rows)
-    on_time = total - delayed
-
-    band_rows = []
-    for b in DELAY_BAND_ORDER:
-        cnt = sum(1 for r in delayed_rows if r.get("delayBand") == b)
-        band_rows.append([b, cnt, f"{_pct(cnt, delayed)}%", f"{_pct(cnt, total)}%"])
-
-    clients = sorted(_group_stats(rows, "client"), key=lambda x: int(x["total"]), reverse=True)
-    branches = sorted(_group_stats(rows, "branch"), key=lambda x: int(x["total"]), reverse=True)
-    foremen = sorted(_group_stats(rows, "foreman"), key=lambda x: int(x["total"]), reverse=True)
-    arrivals = sorted(_group_stats(rows, "arrivalDate"), key=lambda x: str(x["name"]), reverse=True)
-    cb_delay_rows = _client_branch_delay_rows(rows)
-    vehicles = sorted(
-        [v for v in _group_stats(rows, "vehicle") if int(v["delayed"]) > 0],
-        key=lambda x: (int(x["delayed"]), float(x["delayPct"])),
-        reverse=True,
-    )[:5]
-    routes = sorted(
-        [rt for rt in _group_stats(rows, "route") if int(rt["delayed"]) > 0],
-        key=lambda x: (int(x["delayed"]), float(x["delayPct"])),
-        reverse=True,
-    )[:3]
-
-    action_rows = []
-    for v in sorted(_group_stats(rows, "vehicle"), key=lambda x: (int(x["delayed"]), int(x["total"])), reverse=True):
-        dl = int(v["delayed"])
-        if dl >= 3:
-            act_status, note = "Need to Remove", "3+ delays — replace / remove driver"
-        elif dl == 2:
-            act_status, note = "Warning (2 Times)", "2 delays — issue final warning"
-        elif dl == 1:
-            act_status, note = "Watch (1 Delay)", "1 delay — counseling & tracking"
-        else:
-            act_status, note = "Good", "No delay — keep up performance"
-        action_rows.append([v["name"], v["total"], v["onTime"], dl, f"{v['delayPct']}%", act_status, note])
-
-    ai_map: Dict[str, Dict[str, object]] = {}
-    for r in delayed_rows:
-        w = str(r.get("aiReason") or classify_one_word_reason(str(r.get("reason") or "")))
-        if w not in ai_map:
-            ai_map[w] = {"word": w, "count": 0, "hrs": 0.0, "sample": str(r.get("reason") or "")[:90]}
-        ai_map[w]["count"] = int(ai_map[w]["count"]) + 1
-        ai_map[w]["hrs"] = float(ai_map[w]["hrs"]) + float(r.get("lateHrsFloat") or 0.0)
-    ai_rows = []
-    for i, x in enumerate(sorted(ai_map.values(), key=lambda z: int(z["count"]), reverse=True), start=1):
-        cnt = int(x["count"])
-        avg_h = round(float(x["hrs"]) / cnt, 2) if cnt else 0.0
-        ai_rows.append([i, x["word"], cnt, f"{_pct(cnt, delayed)}%", f"{avg_h} hrs", x["sample"]])
-
-    try:
-        from openpyxl import Workbook
-        from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-        from openpyxl.utils import get_column_letter
-
-        wb = Workbook()
-        wb.remove(wb.active)
-
-        navy_fill = PatternFill("solid", fgColor="0F172A")
-        sub_fill = PatternFill("solid", fgColor="E2E8F0")
-        zebra_fill = PatternFill("solid", fgColor="F8FAFC")
-        green_fill = PatternFill("solid", fgColor="DCFCE7")
-        red_fill = PatternFill("solid", fgColor="FEE2E2")
-        amber_fill = PatternFill("solid", fgColor="FEF3C7")
-        thin_side = Side(style="thin", color="CBD5E1")
-        border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
-
-        def write_sheet(title: str, subtitle: str, headers: List[str], data_rows: List[List[object]]):
-            ws = wb.create_sheet(title=title[:31])
-            ws.views.sheetView[0].showGridLines = True
-            col_count = len(headers)
-
-            ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=col_count)
-            tcell = ws.cell(row=1, column=1, value=subtitle)
-            tcell.font = Font(name="Calibri", size=13, bold=True, color="FFFFFF")
-            tcell.fill = navy_fill
-            tcell.alignment = Alignment(horizontal="left", vertical="center", indent=1)
-            ws.row_dimensions[1].height = 28
-
-            ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=col_count)
-            ts = ws.cell(
-                row=2, column=1,
-                value=f"Generated: {datetime.now().strftime('%d-%m-%Y %H:%M:%S')}  |  Closed Trips Only (In-Transit Excluded)",
-            )
-            ts.font = Font(name="Calibri", size=9.5, italic=True, color="334155")
-            ts.fill = sub_fill
-            ts.alignment = Alignment(horizontal="left", vertical="center", indent=1)
-            ws.row_dimensions[2].height = 18
-
-            for ci, h in enumerate(headers, start=1):
-                c = ws.cell(row=3, column=ci, value=h)
-                c.font = Font(name="Calibri", size=10.5, bold=True, color="0F172A")
-                c.fill = PatternFill("solid", fgColor="DBEAFE")
-                c.border = border
-                c.alignment = Alignment(horizontal="center", vertical="center")
-            ws.row_dimensions[3].height = 22
-
-            for ri, row_vals in enumerate(data_rows, start=4):
-                for ci, val in enumerate(row_vals, start=1):
-                    c = ws.cell(row=ri, column=ci, value=val)
-                    c.font = Font(name="Calibri", size=10, color="1E293B")
-                    c.border = border
-                    if ri % 2 == 1:
-                        c.fill = zebra_fill
-                    c.alignment = Alignment(
-                        horizontal="left" if isinstance(val, str) and len(val) > 8 else "center",
-                        vertical="center",
-                    )
-                    sval = str(val)
-                    if sval in {"On-Time", "Good"}:
-                        c.fill = green_fill
-                        c.font = Font(name="Calibri", size=10, bold=True, color="0F7651")
-                    elif sval in {"Delay", "Delayed", "Need to Remove"}:
-                        c.fill = red_fill
-                        c.font = Font(name="Calibri", size=10, bold=True, color="B91C1C")
-                    elif sval in {"Warning (2 Times)", "Watch (1 Delay)"}:
-                        c.fill = amber_fill
-                        c.font = Font(name="Calibri", size=10, bold=True, color="92400E")
-                ws.row_dimensions[ri].height = 19
-
-            ws.freeze_panes = "A4"
-            ws.auto_filter.ref = f"A3:{get_column_letter(col_count)}{max(3, 3 + len(data_rows))}"
-
-            for ci in range(1, col_count + 1):
-                max_len = len(str(headers[ci - 1]))
-                for r_idx in range(4, min(len(data_rows) + 4, 250)):
-                    v = ws.cell(row=r_idx, column=ci).value
-                    if v is not None:
-                        max_len = max(max_len, len(str(v)))
-                ws.column_dimensions[get_column_letter(ci)].width = min(max(max_len + 4, 12), 42)
-
-        write_sheet(
-            "Overall_Performance", "Overall Performance Summary",
-            ["Total Trips", "On-Time", "On-Time %", "Delay", "Delay %", "Performance %"],
-            [[total, on_time, f"{_pct(on_time, total)}%", delayed, f"{_pct(delayed, total)}%", f"{_pct(on_time, total)}%"]],
-        )
-        write_sheet(
-            "Client_Branch_Delay", "Client & Branch Wise Delay Summary",
-            ["#", "Client", "Branch", "Total Trips", "On-Time", "Delay Trips", "Delay %", "Avg Late Hrs"],
-            cb_delay_rows,
-        )
-        write_sheet(
-            "Delay_Band_Summary", "Delay Band Breakdown (0-1, 1-2, 2-5, 5-10, 10 Above)",
-            ["Delay Band", "Delayed Trips", "% of Delay Trips", "% of Total Closed"],
-            band_rows,
-        )
-        write_sheet(
-            "AI_Delay_Analysis", "AI Delay Remarks Analysis (One-Word Reason)",
-            ["#", "One-Word Reason", "Delay Trips", "% Share", "Avg Late Hrs", "Sample Remark"],
-            ai_rows,
-        )
-        write_sheet(
-            "Action_Plan", "Action Plan — Driver/Vehicle Warning & Removal Status",
-            ["Vehicle No / Driver", "Total Trips", "On-Time", "Delay Count", "Delay %", "Action Status", "Recommended Action"],
-            action_rows,
-        )
-        rem_headers = ["#", "Name", "Total Drivers", "Need to Remove (3+)", "Warning (2)", "Watch (1)", "Good (0)", "Removal %"]
-        write_sheet("Remove_Client_Wise", "Client Wise Driver Removal Summary", rem_headers, _group_removal_stats(rows, "client"))
-        write_sheet("Remove_Branch_Wise", "Branch Wise Driver Removal Summary", rem_headers, _group_removal_stats(rows, "branch"))
-        write_sheet("Remove_Foreman_Wise", "Foreman Wise Driver Removal Summary", rem_headers, _group_removal_stats(rows, "foreman"))
-        write_sheet(
-            "Delay_Trips_Raw", "Delay Trips Raw Data (Only Delayed)",
-            ["#", "Trip ID", "Vehicle No", "Client", "Branch (Controlling Staff)", "Foreman", "Route", "Final Touching", "Late Hrs", "Delay Band", "AI Reason", "Remarks"],
-            [
-                [i, r["tripId"], r["vehicle"], r["client"], r["branch"], r["foreman"], r["route"], r["finalTouching"], r["lateHrs"], r["delayBand"], r.get("aiReason", ""), r["reason"]]
-                for i, r in enumerate(delayed_rows, start=1)
-            ],
-        )
-        write_sheet(
-            "Client_Wise", "Client Wise Performance",
-            ["#", "Client", "Total", "On-Time", "Delay", "Delay %", "Performance %"],
-            [[i, x["name"], x["total"], x["onTime"], x["delayed"], f"{x['delayPct']}%", f"{x['perfPct']}%"] for i, x in enumerate(clients, start=1)],
-        )
-        write_sheet(
-            "Branch_Wise", "Branch Wise Performance (Controlling Staff Name)",
-            ["#", "Branch", "Total", "On-Time", "Delay", "Delay %", "Performance %"],
-            [[i, x["name"], x["total"], x["onTime"], x["delayed"], f"{x['delayPct']}%", f"{x['perfPct']}%"] for i, x in enumerate(branches, start=1)],
-        )
-        write_sheet(
-            "Foreman_Wise", "Foreman Performance",
-            ["#", "Foreman", "Total", "On-Time", "Delay", "Delay %", "Performance %"],
-            [[i, x["name"], x["total"], x["onTime"], x["delayed"], f"{x['delayPct']}%", f"{x['perfPct']}%"] for i, x in enumerate(foremen, start=1)],
-        )
-        write_sheet(
-            "Arrival_Report", "Arrival Date Wise Report (Final Touching Date)",
-            ["#", "Arrival Date", "Total", "On-Time", "Delay", "Delay %", "Performance %"],
-            [[i, x["name"], x["total"], x["onTime"], x["delayed"], f"{x['delayPct']}%", f"{x['perfPct']}%"] for i, x in enumerate(arrivals, start=1)],
-        )
-        write_sheet(
-            "Top5_Delay_Vehicle", "Top 5 Delay Vehicles",
-            ["#", "Vehicle No", "Total", "On-Time", "Delay", "Delay %", "Performance %"],
-            [[i, x["name"], x["total"], x["onTime"], x["delayed"], f"{x['delayPct']}%", f"{x['perfPct']}%"] for i, x in enumerate(vehicles, start=1)],
-        )
-        write_sheet(
-            "Top3_Delay_Route", "Top 3 Delay Routes",
-            ["#", "Route", "Total", "On-Time", "Delay", "Delay %", "Performance %"],
-            [[i, x["name"], x["total"], x["onTime"], x["delayed"], f"{x['delayPct']}%", f"{x['perfPct']}%"] for i, x in enumerate(routes, start=1)],
-        )
-        write_sheet(
-            "All_Closed_Trips", "All Closed Trips Raw Data",
-            ["#", "Trip ID", "Vehicle No", "Client", "Branch (Controlling Staff)", "Foreman", "Route", "Final Touching", "Arrival Date", "Late Hrs", "Delay Band", "AI Reason", "Status", "Remarks"],
-            [
-                [i, r["tripId"], r["vehicle"], r["client"], r["branch"], r["foreman"], r["route"], r["finalTouching"], r.get("arrivalDate", ""), r["lateHrs"], r["delayBand"], r.get("aiReason", ""), "Delay" if r["isDelayed"] else "On-Time", r["reason"]]
-                for i, r in enumerate(rows, start=1)
-            ],
-        )
-
-        buf = io.BytesIO()
-        wb.save(buf)
-        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        return buf.getvalue(), f"Fleet_Dashboard_Report_{stamp}.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    except ImportError:
-        out = io.StringIO()
-        writer = csv.writer(out)
-        writer.writerow(["Trip ID", "Vehicle No", "Client", "Branch", "Foreman", "Route", "Final Touching", "Arrival Date", "Late Hrs", "Delay Band", "AI Reason", "Status", "Remarks"])
-        for r in rows:
-            writer.writerow([r["tripId"], r["vehicle"], r["client"], r["branch"], r["foreman"], r["route"], r["finalTouching"], r.get("arrivalDate", ""), r["lateHrs"], r["delayBand"], r.get("aiReason", ""), "Delay" if r["isDelayed"] else "On-Time", r["reason"]])
-        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        return out.getvalue().encode("utf-8-sig"), f"Fleet_Dashboard_Report_{stamp}.csv", "text/csv"
-
-
 def find_repo_data_file() -> Optional[str]:
     try:
         entries = os.listdir(DATA_DIR)
@@ -1238,79 +951,78 @@ rows_to_render = [r for r in shared_state.get("rows", []) if r.get("isClosed")]
 has_data = bool(rows_to_render)
 col_meta = shared_state.get("meta") or {}
 
-# Top compact action row: File Update expander + Full Professional Excel Download
-col_up, col_dl = st.columns([3, 1.35])
-with col_up:
-    with st.expander("📁 File Update / Sync (Laptop ↔ Mobile)", expanded=not has_data):
-        st.caption("Closed trips only (In-Transit excluded). Delay = Late Hrs filled | Branch = Controlling Staff Name.")
-        if has_data and col_meta:
-            st.caption(
-                f"Matched → Branch: `{col_meta.get('branch') or 'Fallback'}` | "
-                f"Closed: `{col_meta.get('final_touch') or 'Fallback'}` | "
-                f"Delay: `{col_meta.get('late_hrs') or 'Fallback'}`"
-            )
-        uploaded_files = st.file_uploader(
-            "Upload 1 ya multiple Excel / CSV files",
-            type=["xlsx", "xls", "csv"],
-            accept_multiple_files=True,
-            key=f"uploader_{st.session_state.get('uploader_nonce', 0)}",
-        )
-        if uploaded_files:
-            merged_new = [r for r in shared_state.get("rows", []) if r.get("isClosed")]
-            file_names, errors = [], []
-            last_meta: Dict[str, str] = {}
-            total_skipped = 0
-            for uf in uploaded_files:
-                parsed, err, meta = parse_file_bytes(uf.getvalue(), uf.name)
-                total_skipped += int(meta.get("skipped_transit", "0") or 0)
-                if parsed:
-                    merged_new = merge_rows(merged_new, parsed)
-                    file_names.append(uf.name)
-                    last_meta = dict(meta)
-                if err:
-                    errors.append(err)
-            if file_names:
-                last_meta["skipped_transit"] = str(total_skipped)
-                with STATE_LOCK:
-                    shared_state.update({
-                        "schema_version": SCHEMA_VERSION,
-                        "source": "upload",
-                        "filename": ", ".join(file_names),
-                        "rows": merged_new,
-                        "error": " | ".join(errors),
-                        "meta": last_meta,
-                    })
-                    save_backup(shared_state)
-                st.session_state["uploader_nonce"] = st.session_state.get("uploader_nonce", 0) + 1
-                safe_rerun()
-            elif errors:
-                st.error(" | ".join(errors))
 
-        c1, c2 = st.columns(2)
-        with c1:
-            if st.button("Remove Data", key="btn_clear_shared"):
-                with STATE_LOCK:
-                    shared_state.update({"schema_version": SCHEMA_VERSION, "source": "cleared", "filename": "", "rows": [], "error": "", "meta": {}})
-                    save_backup(shared_state)
-                st.session_state["uploader_nonce"] = st.session_state.get("uploader_nonce", 0) + 1
-                safe_rerun()
-        with c2:
-            if repo_candidate and st.button(f"Load Repo ({os.path.basename(repo_candidate)})", key="btn_load_repo"):
-                with STATE_LOCK:
-                    load_repo_into_state(shared_state)
-                    save_backup(shared_state)
-                safe_rerun()
-
-with col_dl:
-    if has_data:
-        xlsx_bytes, xlsx_name, xlsx_mime = build_professional_excel(rows_to_render)
-        st.download_button(
-            label="⬇ Download Full Excel",
-            data=xlsx_bytes,
-            file_name=xlsx_name,
-            mime=xlsx_mime,
-            key="btn_download_full_xlsx",
+def render_file_controls() -> None:
+    st.caption("Closed trips only (In-Transit excluded). Delay = Late Hrs | Branch = Controlling Staff Name.")
+    if has_data and col_meta:
+        st.caption(
+            f"Matched → Branch: `{col_meta.get('branch') or 'Fallback'}` | "
+            f"Closed: `{col_meta.get('final_touch') or 'Fallback'}` | "
+            f"Delay: `{col_meta.get('late_hrs') or 'Fallback'}`"
         )
+    uploaded_files = st.file_uploader(
+        "Upload Excel / CSV file",
+        type=["xlsx", "xls", "csv"],
+        accept_multiple_files=True,
+        key=f"uploader_{st.session_state.get('uploader_nonce', 0)}",
+    )
+    if uploaded_files:
+        merged_new = [r for r in shared_state.get("rows", []) if r.get("isClosed")]
+        file_names, errors = [], []
+        last_meta: Dict[str, str] = {}
+        total_skipped = 0
+        for uf in uploaded_files:
+            parsed, err, meta = parse_file_bytes(uf.getvalue(), uf.name)
+            total_skipped += int(meta.get("skipped_transit", "0") or 0)
+            if parsed:
+                merged_new = merge_rows(merged_new, parsed)
+                file_names.append(uf.name)
+                last_meta = dict(meta)
+            if err:
+                errors.append(err)
+        if file_names:
+            last_meta["skipped_transit"] = str(total_skipped)
+            with STATE_LOCK:
+                shared_state.update({
+                    "schema_version": SCHEMA_VERSION,
+                    "source": "upload",
+                    "filename": ", ".join(file_names),
+                    "rows": merged_new,
+                    "error": " | ".join(errors),
+                    "meta": last_meta,
+                })
+                save_backup(shared_state)
+            st.session_state["uploader_nonce"] = st.session_state.get("uploader_nonce", 0) + 1
+            st.session_state["show_file_panel"] = False
+            safe_rerun()
+        elif errors:
+            st.error(" | ".join(errors))
+
+    c1, c2 = st.columns(2)
+    with c1:
+        if st.button("🗑 Remove File", key="btn_clear_shared"):
+            with STATE_LOCK:
+                shared_state.update({"schema_version": SCHEMA_VERSION, "source": "cleared", "filename": "", "rows": [], "error": "", "meta": {}})
+                save_backup(shared_state)
+            st.session_state["uploader_nonce"] = st.session_state.get("uploader_nonce", 0) + 1
+            safe_rerun()
+    with c2:
+        if repo_candidate and st.button(f"🔄 Load Repo", key="btn_load_repo"):
+            with STATE_LOCK:
+                load_repo_into_state(shared_state)
+                save_backup(shared_state)
+            safe_rerun()
+
+
+# Single compact icon button for Upload File & Remove File
+if hasattr(st, "popover"):
+    with st.popover("📤", help="Upload File / Remove File"):
+        render_file_controls()
+else:
+    if st.button("📤", key="btn_toggle_file_panel", help="Upload File / Remove File"):
+        st.session_state["show_file_panel"] = not st.session_state.get("show_file_panel", False)
+    if st.session_state.get("show_file_panel", not has_data):
+        render_file_controls()
 
 # ---------- Build Status Text ----------
 src = shared_state.get("source")
@@ -1326,12 +1038,19 @@ if rows_to_render:
 elif err_msg:
     status_text = f"Data error: {err_msg}"
 elif src == "cleared":
-    status_text = "Data removed. Upload Excel above or reload repo file."
+    status_text = "Data removed. Click 📤 icon above to upload Excel or reload repo file."
 else:
-    status_text = "No closed trip data yet — upar File Update se Excel upload karein."
+    status_text = "No closed trip data yet — upar 📤 icon pe click karke Excel upload karein."
+
+WA_SVG_ICON = (
+    '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
+    '<path d="M20.52 3.48A11.86 11.86 0 0 0 12.05 0C5.5 0 .16 5.33.16 11.89c0 2.1.55 4.14 1.59 5.95L0 24l6.33-1.66a11.85 11.85 0 0 0 5.72 1.46h.01c6.55 0 11.89-5.34 11.89-11.9 0-3.18-1.24-6.16-3.43-8.42zM12.06 21.8h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.76.99 1-3.66-.24-.38a9.84 9.84 0 0 1-1.51-5.27c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.13 1.03 7 2.9a9.83 9.83 0 0 1 2.9 7c0 5.46-4.44 9.9-9.89 9.9zm5.43-7.41c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.64.07-.3-.15-1.26-.46-2.39-1.48-.88-.79-1.48-1.76-1.65-2.06-.17-.3-.02-.46.13-.6.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.42-.07-.12-.27-.2-.57-.35z"/>'
+    '</svg>'
+)
 
 rows_json = json.dumps(rows_to_render, ensure_ascii=False).replace("</", "<\\/")
 status_json = json.dumps(status_text, ensure_ascii=False).replace("</", "<\\/")
+wa_icon_json = json.dumps(WA_SVG_ICON, ensure_ascii=False).replace("</", "<\\/")
 status_is_err_json = "true" if (not rows_to_render and bool(err_msg)) else "false"
 
 HTML_TEMPLATE = r"""<!DOCTYPE html>
@@ -1372,20 +1091,10 @@ body{
 .layout{display:flex;min-height:100vh;width:100%}
 
 .sidebar{
-  width:228px;
-  background:var(--nav);
-  backdrop-filter:blur(22px) saturate(160%);
-  -webkit-backdrop-filter:blur(22px) saturate(160%);
-  border-right:1px solid rgba(255,255,255,0.14);
-  box-shadow:8px 0 32px rgba(10,18,36,0.22);
-  color:#fff;
-  padding:20px 14px;
-  flex-shrink:0;
-  position:sticky;
-  top:0;
-  height:100vh;
-  overflow-y:auto;
-  z-index:20;
+  width:228px;background:var(--nav);
+  backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);
+  border-right:1px solid rgba(255,255,255,0.14);box-shadow:8px 0 32px rgba(10,18,36,0.22);
+  color:#fff;padding:20px 14px;flex-shrink:0;position:sticky;top:0;height:100vh;overflow-y:auto;z-index:20;
 }
 .brand{font-size:19px;font-weight:800;margin:2px 8px 20px;letter-spacing:0.3px;white-space:nowrap}
 .nav-list{display:flex;flex-direction:column;gap:4px}
@@ -1414,34 +1123,21 @@ body{
 .main{flex:1;min-width:0;padding:18px 22px 28px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .top-left{min-width:0;flex:1 1 220px}
-.top-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .status-msg{font-size:11px;color:var(--green);font-weight:600;margin-top:3px}
 .status-msg.err{color:var(--red)}
 
-/* ---------- Send Mail & WhatsApp Buttons ---------- */
-.mail-btn{
-  border:none;border-radius:9px;padding:7.5px 13px;font-family:inherit;
-  font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;
-  display:inline-flex;align-items:center;gap:6px;transition:transform 0.16s ease, box-shadow 0.18s ease;
+/* ---------- Per-Box WhatsApp Icon-Only Button ---------- */
+.wa-mini{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:24px;height:24px;padding:0;border-radius:7px;cursor:pointer;
+  border:1px solid rgba(22,163,74,0.35);background:rgba(220,252,231,0.95);
+  color:#16a34a;flex-shrink:0;transition:transform 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
-.mail-btn svg{width:14px;height:14px;flex-shrink:0;display:block}
-.mail-btn:hover{transform:translateY(-1px)}
-.mail-btn:active{transform:scale(0.97)}
-.mail-branch{
-  background:linear-gradient(135deg,#2563eb,#0284c7);color:#fff;
-  box-shadow:0 6px 14px -8px rgba(37,99,235,0.55);
-}
-.mail-client{
-  background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;
-  box-shadow:0 6px 14px -8px rgba(124,58,237,0.55);
-}
-.mail-wa{
-  background:linear-gradient(135deg,#16a34a,#22c55e);color:#fff;
-  box-shadow:0 6px 14px -8px rgba(22,163,74,0.55);
-}
+.wa-mini svg{width:13.5px;height:13.5px;display:block}
+.wa-mini:hover{background:#16a34a;color:#ffffff;border-color:#16a34a;transform:translateY(-1px)}
+.wa-mini:active{transform:scale(0.95)}
 
-/* ---------- Compact In-Box Search Bar (Strictly Isolated Per Box) ---------- */
 .box-search-wrap{position:relative;display:flex;align-items:center;margin-bottom:8px}
 .box-search-ico{position:absolute;left:9px;width:12px;height:12px;color:#64748b;pointer-events:none}
 .box-search{
@@ -1452,7 +1148,6 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .box-search:focus{border-color:rgba(37,99,235,0.55);box-shadow:0 0 0 2px rgba(37,99,235,0.12);background:#fff}
 .box-search::placeholder{color:#8a99ad}
 
-/* ---------- Arrival Date Filter Bar ---------- */
 .date-filter-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px}
 .df-group{display:flex;flex-direction:column;gap:4px;min-width:150px}
 .df-label{font-size:10px;font-weight:800;color:#475569;text-transform:uppercase;letter-spacing:0.35px}
@@ -1475,8 +1170,8 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 }
 .section-gap{margin-bottom:13px}
 
-/* ---------- Compact Top Summary + 5-Band Delay Card ---------- */
 .status-outer{margin-bottom:13px;padding:11px 13px}
+.status-top-bar{display:flex;justify-content:flex-end;margin-bottom:7px}
 .summary-row{display:grid;grid-template-columns:1fr 1fr 2.2fr;gap:10px;align-items:stretch}
 
 .status-box{
@@ -1505,7 +1200,6 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .s-toggle{padding:1px 7px;border-radius:999px;background:rgba(15,23,42,0.06);color:#334155;font-size:9.5px;font-weight:800}
 .status-box.open .s-toggle{background:rgba(37,99,235,0.14);color:var(--blue)}
 
-/* Delay Band Card */
 .band-box{
   background:rgba(255,255,255,0.78);border:1.5px solid rgba(203,213,225,0.65);
   border-left:4px solid var(--amber);border-radius:11px;padding:9px 11px;
@@ -1514,8 +1208,7 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .band-pills{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .band-btn{
   border:1px solid rgba(203,213,225,0.75);background:#fff;border-radius:8px;
-  padding:8px 4px;cursor:pointer;text-align:center;font-family:inherit;
-  transition:all 0.16s ease;
+  padding:8px 4px;cursor:pointer;text-align:center;font-family:inherit;transition:all 0.16s ease;
 }
 .band-btn:hover{border-color:rgba(196,62,53,0.5);background:rgba(254,242,242,0.7)}
 .band-btn.open{border-color:var(--red);background:rgba(254,226,226,0.9);box-shadow:0 4px 10px -6px rgba(196,62,53,0.45)}
@@ -1523,7 +1216,6 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .band-num{font-size:15px;font-weight:800;color:var(--red);line-height:1.2}
 .band-sub{font-size:9px;font-weight:700;color:#64748b}
 
-/* ---------- Action Plan KPI Grid & Policy Banner ---------- */
 .action-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
 .action-kpi{
   text-align:left;font-family:inherit;cursor:pointer;
@@ -1554,7 +1246,6 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:13px;margin-bottom:13px}
 
-/* ---------- AI Analysis Top Banner ---------- */
 .ai-banner{
   display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
   background:linear-gradient(135deg, rgba(124,58,237,0.12), rgba(37,99,235,0.1));
@@ -1564,9 +1255,8 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
   display:inline-flex;align-items:center;gap:5px;background:linear-gradient(135deg,#7c3aed,#2563eb);
   color:#fff;font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:999px;
 }
-.ai-stats{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;font-weight:700;color:#1e293b}
+.ai-stats{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:11.5px;font-weight:700;color:#1e293b}
 
-/* Chart Card Styles */
 .chart-canvas-wrap{
   position:relative;height:255px;width:100%;
   background:rgba(255,255,255,0.72);border:1px solid rgba(203,213,225,0.5);
@@ -1584,7 +1274,6 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
   border-radius:10px;padding:8px;
 }
 
-/* Dropdown Drawer */
 .status-dd{
   background:rgba(255,255,255,0.86);border:1px solid rgba(203,213,225,0.75);
   border-radius:10px;padding:10px 12px;margin-top:9px;
@@ -1594,13 +1283,13 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .dd-actions{display:flex;gap:6px;align-items:center}
 .dd-close{
   border:1px solid rgba(148,163,184,0.45);background:rgba(241,245,249,0.95);color:#334155;
-  border-radius:7px;padding:3px 9px;font-size:10.5px;font-weight:700;cursor:pointer;font-family:inherit;
+  border-radius:7px;padding:3px 9px;font-size:10.5px;font-weight:700;cursor:pointer;font-family:inherit;height:24px;
 }
 
 .dl-mini{
   border:1px solid rgba(15,118,81,0.3);background:rgba(236,253,245,0.95);color:var(--green);
   border-radius:7px;padding:3px 8px;font-size:10px;font-weight:800;cursor:pointer;
-  font-family:inherit;white-space:nowrap;
+  font-family:inherit;white-space:nowrap;height:24px;display:inline-flex;align-items:center;
 }
 .dl-mini:hover{background:#d1fae5}
 
@@ -1609,7 +1298,7 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
   font-size:12.5px;font-weight:800;margin:0 0 8px;display:flex;
   justify-content:space-between;align-items:center;gap:8px;color:var(--ink);flex-wrap:wrap;
 }
-.title-right{display:flex;align-items:center;gap:7px}
+.title-right{display:flex;align-items:center;gap:6px}
 .badge-count{font-size:10.5px;font-weight:600;color:var(--muted);white-space:nowrap}
 
 .tablewrap{
@@ -1637,7 +1326,6 @@ td.col-name, th.col-name{
 .c-ok{color:var(--green);font-weight:700}
 .c-late{color:var(--red);font-weight:700}
 .c-blue{color:var(--blue);font-weight:800}
-.c-purple{color:var(--purple);font-weight:700}
 
 .pill{display:inline-flex;align-items:center;justify-content:center;padding:2px 7px;border-radius:20px;font-weight:800;font-size:10px;white-space:nowrap}
 .ok{background:rgba(21,154,104,0.14);color:var(--green)}
@@ -1669,8 +1357,6 @@ td.col-name, th.col-name{
 
   .main{padding:12px 9px 24px}
   .top{flex-direction:column;align-items:stretch;gap:8px;margin-bottom:11px}
-  .top-actions{width:100%}
-  .mail-btn{flex:1;justify-content:center;font-size:11px;padding:8px 10px}
   h1{font-size:19px}
   .summary-row{grid-template-columns:1fr 1fr;gap:8px}
   .band-box{grid-column:1 / -1}
@@ -1708,25 +1394,14 @@ td.col-name, th.col-name{
       <h1 id="pageTitle">Dashboard</h1>
       <div id="uploadStatus" class="status-msg"></div>
     </div>
-    <div class="top-actions">
-      <button type="button" class="mail-btn mail-branch" onclick="sendMailSummary('branch')" title="Send Branch Performance Mail">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>
-        <span>Send mail Branches</span>
-      </button>
-      <button type="button" class="mail-btn mail-client" onclick="sendMailSummary('client')" title="Send Client Performance Mail">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>
-        <span>Send mail to Client</span>
-      </button>
-      <button type="button" class="mail-btn mail-wa" onclick="sendWhatsAppSummary()" title="Send Delay Summary on WhatsApp">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.52 3.48A11.86 11.86 0 0 0 12.05 0C5.5 0 .16 5.33.16 11.89c0 2.1.55 4.14 1.59 5.95L0 24l6.33-1.66a11.85 11.85 0 0 0 5.72 1.46h.01c6.55 0 11.89-5.34 11.89-11.9 0-3.18-1.24-6.16-3.43-8.42zM12.06 21.8h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.76.99 1-3.66-.24-.38a9.84 9.84 0 0 1-1.51-5.27c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.13 1.03 7 2.9a9.83 9.83 0 0 1 2.9 7c0 5.46-4.44 9.9-9.89 9.9zm5.43-7.41c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.64.07-.3-.15-1.26-.46-2.39-1.48-.88-.79-1.48-1.76-1.65-2.06-.17-.3-.02-.46.13-.6.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.08 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.42-.07-.12-.27-.2-.57-.35z"/></svg>
-        <span>WhatsApp</span>
-      </button>
-    </div>
   </div>
 
   <!-- MAIN DASHBOARD -->
   <section id="dashboard">
     <div class="card status-outer">
+      <div class="status-top-bar">
+        <button type="button" class="wa-mini" onclick="shareTopSummaryWhatsApp()" title="Share Summary on WhatsApp">__WA_ICON__</button>
+      </div>
       <div class="summary-row">
         <button type="button" class="status-box box-closed" data-box="closed">
           <div class="s-head"><span class="s-title">✅ Trip Closed</span><span class="pill ok" id="closedPctPill">0%</span></div>
@@ -1743,29 +1418,19 @@ td.col-name, th.col-name{
         <div class="band-box">
           <div class="band-pills">
             <button type="button" class="band-btn" data-band="0-1 hrs">
-              <span class="band-lbl">0-1 hrs</span>
-              <span class="band-num" id="b-0-1">0</span>
-              <span class="band-sub" id="bp-0-1">0%</span>
+              <span class="band-lbl">0-1 hrs</span><span class="band-num" id="b-0-1">0</span><span class="band-sub" id="bp-0-1">0%</span>
             </button>
             <button type="button" class="band-btn" data-band="1-2 hrs">
-              <span class="band-lbl">1-2 hrs</span>
-              <span class="band-num" id="b-1-2">0</span>
-              <span class="band-sub" id="bp-1-2">0%</span>
+              <span class="band-lbl">1-2 hrs</span><span class="band-num" id="b-1-2">0</span><span class="band-sub" id="bp-1-2">0%</span>
             </button>
             <button type="button" class="band-btn" data-band="2-5 hrs">
-              <span class="band-lbl">2-5 hrs</span>
-              <span class="band-num" id="b-2-5">0</span>
-              <span class="band-sub" id="bp-2-5">0%</span>
+              <span class="band-lbl">2-5 hrs</span><span class="band-num" id="b-2-5">0</span><span class="band-sub" id="bp-2-5">0%</span>
             </button>
             <button type="button" class="band-btn" data-band="5-10 hrs">
-              <span class="band-lbl">5-10 hrs</span>
-              <span class="band-num" id="b-5-10">0</span>
-              <span class="band-sub" id="bp-5-10">0%</span>
+              <span class="band-lbl">5-10 hrs</span><span class="band-num" id="b-5-10">0</span><span class="band-sub" id="bp-5-10">0%</span>
             </button>
             <button type="button" class="band-btn" data-band="10 Above">
-              <span class="band-lbl">10 Above</span>
-              <span class="band-num" id="b-10p">0</span>
-              <span class="band-sub" id="bp-10p">0%</span>
+              <span class="band-lbl">10 Above</span><span class="band-num" id="b-10p">0</span><span class="band-sub" id="bp-10p">0%</span>
             </button>
           </div>
         </div>
@@ -1776,6 +1441,7 @@ td.col-name, th.col-name{
           <span class="dd-title" id="drawerTitle">Details</span>
           <div class="dd-actions">
             <button type="button" class="dl-mini" onclick="downloadCurrentDrawer()">⬇ Excel</button>
+            <button type="button" class="wa-mini" onclick="shareDrawerWhatsApp()" title="Share on WhatsApp">__WA_ICON__</button>
             <button type="button" class="dd-close" id="drawerCloseBtn">Hide ▲</button>
           </div>
         </div>
@@ -1784,7 +1450,7 @@ td.col-name, th.col-name{
           <input type="search" class="box-search" id="srch-drawer" data-tbody="drawerBody" placeholder="Search in this table only...">
         </div>
         <div class="tablewrap">
-          <table>
+          <table id="drawerTbl">
             <thead>
               <tr>
                 <th class="num">#</th><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th>
@@ -1803,7 +1469,10 @@ td.col-name, th.col-name{
       <div class="card">
         <h3 class="section-title">
           <span>Overall Performance</span>
-          <button type="button" class="dl-mini" onclick="downloadBoxExcel('overallTbl','Overall_Performance','all')">⬇ Excel</button>
+          <span class="title-right">
+            <button type="button" class="dl-mini" onclick="downloadBoxExcel('overallTbl','Overall_Performance','all')">⬇ Excel</button>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('overallTbl','Overall Performance')" title="Share on WhatsApp">__WA_ICON__</button>
+          </span>
         </h3>
         <div class="box-search-wrap">
           <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -1820,7 +1489,11 @@ td.col-name, th.col-name{
       <div class="card">
         <h3 class="section-title">
           <span>Client Wise Performance</span>
-          <span class="title-right"><span class="badge-count" id="dashClientCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('dashClientTbl','Client_Wise_Performance','all')">⬇ Excel</button></span>
+          <span class="title-right">
+            <span class="badge-count" id="dashClientCount"></span>
+            <button type="button" class="dl-mini" onclick="downloadBoxExcel('dashClientTbl','Client_Wise_Performance','all')">⬇ Excel</button>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('dashClientTbl','Client Wise Performance')" title="Share on WhatsApp">__WA_ICON__</button>
+          </span>
         </h3>
         <div class="box-search-wrap">
           <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -1839,7 +1512,11 @@ td.col-name, th.col-name{
       <div class="card">
         <h3 class="section-title">
           <span>Branch Wise Performance</span>
-          <span class="title-right"><span class="badge-count" id="dashBranchCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('dashBranchTbl','Branch_Wise_Performance','all')">⬇ Excel</button></span>
+          <span class="title-right">
+            <span class="badge-count" id="dashBranchCount"></span>
+            <button type="button" class="dl-mini" onclick="downloadBoxExcel('dashBranchTbl','Branch_Wise_Performance','all')">⬇ Excel</button>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('dashBranchTbl','Branch Wise Performance')" title="Share on WhatsApp">__WA_ICON__</button>
+          </span>
         </h3>
         <div class="box-search-wrap">
           <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -1856,7 +1533,11 @@ td.col-name, th.col-name{
       <div class="card">
         <h3 class="section-title">
           <span>Foreman Performance</span>
-          <span class="title-right"><span class="badge-count" id="dashForemanCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('dashForemanTbl','Foreman_Performance','all')">⬇ Excel</button></span>
+          <span class="title-right">
+            <span class="badge-count" id="dashForemanCount"></span>
+            <button type="button" class="dl-mini" onclick="downloadBoxExcel('dashForemanTbl','Foreman_Performance','all')">⬇ Excel</button>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('dashForemanTbl','Foreman Performance')" title="Share on WhatsApp">__WA_ICON__</button>
+          </span>
         </h3>
         <div class="box-search-wrap">
           <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -1875,7 +1556,10 @@ td.col-name, th.col-name{
       <div class="card">
         <h3 class="section-title">
           <span>Top 5 Delay Vehicle</span>
-          <button type="button" class="dl-mini" onclick="downloadBoxExcel('topVehicleTbl','Top5_Delay_Vehicle','top5_vehicle')">⬇ Excel</button>
+          <span class="title-right">
+            <button type="button" class="dl-mini" onclick="downloadBoxExcel('topVehicleTbl','Top5_Delay_Vehicle','top5_vehicle')">⬇ Excel</button>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('topVehicleTbl','Top 5 Delay Vehicle')" title="Share on WhatsApp">__WA_ICON__</button>
+          </span>
         </h3>
         <div class="box-search-wrap">
           <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -1892,7 +1576,10 @@ td.col-name, th.col-name{
       <div class="card">
         <h3 class="section-title">
           <span>Top 3 Delay Route</span>
-          <button type="button" class="dl-mini" onclick="downloadBoxExcel('topRouteTbl','Top3_Delay_Route','top3_route')">⬇ Excel</button>
+          <span class="title-right">
+            <button type="button" class="dl-mini" onclick="downloadBoxExcel('topRouteTbl','Top3_Delay_Route','top3_route')">⬇ Excel</button>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('topRouteTbl','Top 3 Delay Route')" title="Share on WhatsApp">__WA_ICON__</button>
+          </span>
         </h3>
         <div class="box-search-wrap">
           <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -1913,7 +1600,11 @@ td.col-name, th.col-name{
     <div class="card section-gap">
       <h3 class="section-title">
         <span>Client Performance</span>
-        <span class="title-right"><span class="badge-count" id="clientCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('clientsTbl','Client_Performance','all')">⬇ Excel</button></span>
+        <span class="title-right">
+          <span class="badge-count" id="clientCount"></span>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('clientsTbl','Client_Performance','all')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('clientsTbl','Client Performance')" title="Share on WhatsApp">__WA_ICON__</button>
+        </span>
       </h3>
       <div class="box-search-wrap">
         <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -1929,7 +1620,11 @@ td.col-name, th.col-name{
     <div class="card">
       <h3 class="section-title">
         <span>Client Wise Raw Data</span>
-        <span class="title-right"><span class="badge-count" id="clientRawCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('clientRawTbl','Client_Wise_Raw_Data','client_raw')">⬇ Excel</button></span>
+        <span class="title-right">
+          <span class="badge-count" id="clientRawCount"></span>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('clientRawTbl','Client_Wise_Raw_Data','client_raw')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('clientRawTbl','Client Wise Raw Data')" title="Share on WhatsApp">__WA_ICON__</button>
+        </span>
       </h3>
       <div class="box-search-wrap">
         <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -1950,7 +1645,11 @@ td.col-name, th.col-name{
     <div class="card section-gap">
       <h3 class="section-title">
         <span>Branch Performance</span>
-        <span class="title-right"><span class="badge-count" id="branchCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('branchesTbl','Branch_Performance','all')">⬇ Excel</button></span>
+        <span class="title-right">
+          <span class="badge-count" id="branchCount"></span>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('branchesTbl','Branch_Performance','all')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('branchesTbl','Branch Performance')" title="Share on WhatsApp">__WA_ICON__</button>
+        </span>
       </h3>
       <div class="box-search-wrap">
         <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -1966,7 +1665,11 @@ td.col-name, th.col-name{
     <div class="card">
       <h3 class="section-title">
         <span>Branch Wise Raw Data</span>
-        <span class="title-right"><span class="badge-count" id="branchRawCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('branchRawTbl','Branch_Wise_Raw_Data','branch_raw')">⬇ Excel</button></span>
+        <span class="title-right">
+          <span class="badge-count" id="branchRawCount"></span>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('branchRawTbl','Branch_Wise_Raw_Data','branch_raw')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('branchRawTbl','Branch Wise Raw Data')" title="Share on WhatsApp">__WA_ICON__</button>
+        </span>
       </h3>
       <div class="box-search-wrap">
         <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -1982,7 +1685,7 @@ td.col-name, th.col-name{
     </div>
   </section>
 
-  <!-- DELAY REPORT TAB (Client & Branch Wise Delay Summary + Raw Delay Trips) -->
+  <!-- DELAY REPORT TAB -->
   <section id="delaysSection" class="hidden">
     <div class="card section-gap">
       <h3 class="section-title">
@@ -1990,6 +1693,7 @@ td.col-name, th.col-name{
         <span class="title-right">
           <span class="badge-count" id="delayCBCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('delayCBTbl','Client_Branch_Wise_Delay','delay_cb')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('delayCBTbl','Client & Branch Wise Delay Summary')" title="Share on WhatsApp">__WA_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -2000,14 +1704,9 @@ td.col-name, th.col-name{
         <table id="delayCBTbl">
           <thead>
             <tr>
-              <th class="num">#</th>
-              <th class="col-name">Client</th>
-              <th class="col-name">Branch</th>
-              <th class="num">Total Trips</th>
-              <th class="num">On-Time</th>
-              <th class="num">Delay Trips</th>
-              <th class="num">Delay %</th>
-              <th class="num">Avg Late Hrs</th>
+              <th class="num">#</th><th class="col-name">Client</th><th class="col-name">Branch</th>
+              <th class="num">Total Trips</th><th class="num">On-Time</th><th class="num">Delay Trips</th>
+              <th class="num">Delay %</th><th class="num">Avg Late Hrs</th>
             </tr>
           </thead>
           <tbody id="delayCBTable"></tbody>
@@ -2018,7 +1717,11 @@ td.col-name, th.col-name{
     <div class="card">
       <h3 class="section-title">
         <span>Delay Report</span>
-        <span class="title-right"><span class="badge-count" id="delayCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('delaysTbl','Delay_Report','delay_cb')">⬇ Excel</button></span>
+        <span class="title-right">
+          <span class="badge-count" id="delayCount"></span>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('delaysTbl','Delay_Report','delay_cb')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('delaysTbl','Delay Report')" title="Share on WhatsApp">__WA_ICON__</button>
+        </span>
       </h3>
       <div class="box-search-wrap">
         <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -2037,7 +1740,11 @@ td.col-name, th.col-name{
   <section id="routesSection" class="card hidden">
     <h3 class="section-title">
       <span>Route Performance</span>
-      <span class="title-right"><span class="badge-count" id="routeCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('routesTbl','Route_Performance','all')">⬇ Excel</button></span>
+      <span class="title-right">
+        <span class="badge-count" id="routeCount"></span>
+        <button type="button" class="dl-mini" onclick="downloadBoxExcel('routesTbl','Route_Performance','all')">⬇ Excel</button>
+        <button type="button" class="wa-mini" onclick="shareTableWhatsApp('routesTbl','Route Performance')" title="Share on WhatsApp">__WA_ICON__</button>
+      </span>
     </h3>
     <div class="box-search-wrap">
       <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -2056,17 +1763,15 @@ td.col-name, th.col-name{
     <div class="card section-gap">
       <h3 class="section-title">
         <span>Arrival Report — Date Filter (Final Touching Date)</span>
-        <span class="title-right"><span class="badge-count" id="arrivalFilterInfo"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('arrivalSummaryTbl','Arrival_Report','arrival')">⬇ Excel</button></span>
+        <span class="title-right">
+          <span class="badge-count" id="arrivalFilterInfo"></span>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('arrivalSummaryTbl','Arrival_Report','arrival')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('arrivalSummaryTbl','Arrival Report')" title="Share on WhatsApp">__WA_ICON__</button>
+        </span>
       </h3>
       <div class="date-filter-bar">
-        <div class="df-group">
-          <label class="df-label" for="arrFromDate">From Date</label>
-          <input type="date" id="arrFromDate" class="df-input">
-        </div>
-        <div class="df-group">
-          <label class="df-label" for="arrToDate">To Date</label>
-          <input type="date" id="arrToDate" class="df-input">
-        </div>
+        <div class="df-group"><label class="df-label" for="arrFromDate">From Date</label><input type="date" id="arrFromDate" class="df-input"></div>
+        <div class="df-group"><label class="df-label" for="arrToDate">To Date</label><input type="date" id="arrToDate" class="df-input"></div>
         <button type="button" id="arrResetBtn" class="df-reset">All Dates / Reset</button>
       </div>
       <div class="box-search-wrap">
@@ -2084,7 +1789,11 @@ td.col-name, th.col-name{
     <div class="card">
       <h3 class="section-title">
         <span>Arrival Wise Raw Data</span>
-        <span class="title-right"><span class="badge-count" id="arrivalRawCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('arrivalRawTbl','Arrival_Wise_Raw_Data','arrival')">⬇ Excel</button></span>
+        <span class="title-right">
+          <span class="badge-count" id="arrivalRawCount"></span>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('arrivalRawTbl','Arrival_Wise_Raw_Data','arrival')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('arrivalRawTbl','Arrival Wise Raw Data')" title="Share on WhatsApp">__WA_ICON__</button>
+        </span>
       </h3>
       <div class="box-search-wrap">
         <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -2109,16 +1818,22 @@ td.col-name, th.col-name{
   <section id="actionPlanSection" class="hidden">
     <div class="policy-grid">
       <div class="card">
-        <h3 class="section-title"><span>🚨 Driver Delay Escalation Policy</span></h3>
-        <ul class="policy-list">
+        <h3 class="section-title">
+          <span>🚨 Driver Delay Escalation Policy</span>
+          <button type="button" class="wa-mini" onclick="shareListWhatsApp('policyList1','Driver Delay Escalation Policy')" title="Share on WhatsApp">__WA_ICON__</button>
+        </h3>
+        <ul class="policy-list" id="policyList1">
           <li><b>1st Delay:</b> Immediate verbal counseling &amp; trip root-cause check.</li>
           <li><b>2 Delays (Warning — 2 Times):</b> Formal written warning to driver &amp; foreman. Next trip monitored closely via GPS.</li>
           <li><b>3 or More Delays (Need to Remove):</b> Repeat offender — <b>Need to remove / replace this driver</b> to protect SLA &amp; client score.</li>
         </ul>
       </div>
       <div class="card">
-        <h3 class="section-title"><span>📈 Performance Increase Kaise Hoga</span></h3>
-        <ul class="policy-list">
+        <h3 class="section-title">
+          <span>📈 Performance Increase Kaise Hoga</span>
+          <button type="button" class="wa-mini" onclick="shareListWhatsApp('policyList2','Performance Increase Plan')" title="Share on WhatsApp">__WA_ICON__</button>
+        </h3>
+        <ul class="policy-list" id="policyList2">
           <li><b>Pre-trip Readiness:</b> Departure se 30 min pehle vehicle check, fuel, tyres &amp; driver rest confirm karein.</li>
           <li><b>Repeat Offender Replacement:</b> 3+ delay wali vehicles/drivers ko verified backup driver se replace karein.</li>
           <li><b>Top Delay Routes Focus:</b> Top 3 delay routes par night-halt / stoppage audits daily track karein.</li>
@@ -2129,24 +1844,16 @@ td.col-name, th.col-name{
 
     <div class="action-grid">
       <button type="button" class="action-kpi ak-remove" data-act="remove">
-        <span class="ak-title">🚫 Need to Remove (3+ Delays)</span>
-        <span class="ak-num" id="actRemoveCnt">0</span>
-        <span class="ak-sub">Click to filter &amp; view raw data</span>
+        <span class="ak-title">🚫 Need to Remove (3+ Delays)</span><span class="ak-num" id="actRemoveCnt">0</span><span class="ak-sub">Click to filter &amp; view raw data</span>
       </button>
       <button type="button" class="action-kpi ak-warn" data-act="warn">
-        <span class="ak-title">⚠️ Warning — 2 Times (2 Delays)</span>
-        <span class="ak-num" id="actWarnCnt">0</span>
-        <span class="ak-sub">Click to filter &amp; view raw data</span>
+        <span class="ak-title">⚠️ Warning — 2 Times (2 Delays)</span><span class="ak-num" id="actWarnCnt">0</span><span class="ak-sub">Click to filter &amp; view raw data</span>
       </button>
       <button type="button" class="action-kpi ak-watch" data-act="watch">
-        <span class="ak-title">👀 Watch List (1 Delay)</span>
-        <span class="ak-num" id="actWatchCnt">0</span>
-        <span class="ak-sub">Click to filter &amp; view raw data</span>
+        <span class="ak-title">👀 Watch List (1 Delay)</span><span class="ak-num" id="actWatchCnt">0</span><span class="ak-sub">Click to filter &amp; view raw data</span>
       </button>
       <button type="button" class="action-kpi ak-good" data-act="good">
-        <span class="ak-title">✅ Good Performance (0 Delay)</span>
-        <span class="ak-num" id="actGoodCnt">0</span>
-        <span class="ak-sub">Click to filter &amp; view raw data</span>
+        <span class="ak-title">✅ Good Performance (0 Delay)</span><span class="ak-num" id="actGoodCnt">0</span><span class="ak-sub">Click to filter &amp; view raw data</span>
       </button>
     </div>
 
@@ -2154,7 +1861,11 @@ td.col-name, th.col-name{
       <div class="card">
         <h3 class="section-title">
           <span>Client Wise — Driver Removal</span>
-          <span class="title-right"><span class="badge-count" id="remClientCnt"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('remClientTbl','Client_Driver_Removal','action_raw')">⬇ Excel</button></span>
+          <span class="title-right">
+            <span class="badge-count" id="remClientCnt"></span>
+            <button type="button" class="dl-mini" onclick="downloadBoxExcel('remClientTbl','Client_Driver_Removal','action_raw')">⬇ Excel</button>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('remClientTbl','Client Wise Driver Removal')" title="Share on WhatsApp">__WA_ICON__</button>
+          </span>
         </h3>
         <div class="box-search-wrap">
           <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -2171,7 +1882,11 @@ td.col-name, th.col-name{
       <div class="card">
         <h3 class="section-title">
           <span>Branch Wise — Driver Removal</span>
-          <span class="title-right"><span class="badge-count" id="remBranchCnt"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('remBranchTbl','Branch_Driver_Removal','action_raw')">⬇ Excel</button></span>
+          <span class="title-right">
+            <span class="badge-count" id="remBranchCnt"></span>
+            <button type="button" class="dl-mini" onclick="downloadBoxExcel('remBranchTbl','Branch_Driver_Removal','action_raw')">⬇ Excel</button>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('remBranchTbl','Branch Wise Driver Removal')" title="Share on WhatsApp">__WA_ICON__</button>
+          </span>
         </h3>
         <div class="box-search-wrap">
           <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -2188,7 +1903,11 @@ td.col-name, th.col-name{
       <div class="card">
         <h3 class="section-title">
           <span>Foreman Wise — Driver Removal</span>
-          <span class="title-right"><span class="badge-count" id="remForemanCnt"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('remForemanTbl','Foreman_Driver_Removal','action_raw')">⬇ Excel</button></span>
+          <span class="title-right">
+            <span class="badge-count" id="remForemanCnt"></span>
+            <button type="button" class="dl-mini" onclick="downloadBoxExcel('remForemanTbl','Foreman_Driver_Removal','action_raw')">⬇ Excel</button>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('remForemanTbl','Foreman Wise Driver Removal')" title="Share on WhatsApp">__WA_ICON__</button>
+          </span>
         </h3>
         <div class="box-search-wrap">
           <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -2209,6 +1928,7 @@ td.col-name, th.col-name{
         <span class="title-right">
           <span class="badge-count" id="actionPlanCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('actionPlanTbl','Action_Plan_Summary','action_raw')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('actionPlanTbl','Driver Action Plan Summary')" title="Share on WhatsApp">__WA_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -2217,18 +1937,7 @@ td.col-name, th.col-name{
       </div>
       <div class="tablewrap">
         <table id="actionPlanTbl">
-          <thead>
-            <tr>
-              <th class="num">#</th>
-              <th class="col-name">Vehicle No / Driver</th>
-              <th class="num">Total</th>
-              <th class="num">On-Time</th>
-              <th class="num">Delays</th>
-              <th class="num">Delay %</th>
-              <th class="num">Action Status</th>
-              <th class="col-name">Recommended Action</th>
-            </tr>
-          </thead>
+          <thead><tr><th class="num">#</th><th class="col-name">Vehicle No / Driver</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">Delays</th><th class="num">Delay %</th><th class="num">Action Status</th><th class="col-name">Recommended Action</th></tr></thead>
           <tbody id="actionPlanTable"></tbody>
         </table>
       </div>
@@ -2240,6 +1949,7 @@ td.col-name, th.col-name{
         <span class="title-right">
           <span class="badge-count" id="actionRawCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('actionRawTbl','Action_Plan_Raw_Data','action_raw')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('actionRawTbl','Action Plan Raw Data')" title="Share on WhatsApp">__WA_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -2263,7 +1973,10 @@ td.col-name, th.col-name{
         <span class="ai-badge">✨ AI Remark Analyzer</span>
         <span style="font-size:12px;font-weight:700;color:#1e293b">Delay remarks ko auto-read karke one-word reason breakdown</span>
       </div>
-      <div class="ai-stats" id="aiSummaryStats"></div>
+      <div class="ai-stats">
+        <div id="aiSummaryStats" style="display:flex;gap:12px;flex-wrap:wrap"></div>
+        <button type="button" class="wa-mini" onclick="shareTableWhatsApp('aiReasonTbl','AI Delay Remarks Summary')" title="Share on WhatsApp">__WA_ICON__</button>
+      </div>
     </div>
 
     <div class="grid2">
@@ -2273,6 +1986,7 @@ td.col-name, th.col-name{
           <span class="title-right">
             <span class="badge-count" id="aiReasonCnt"></span>
             <button type="button" class="dl-mini" onclick="downloadBoxExcel('aiReasonTbl','AI_Delay_Reasons','ai_raw')">⬇ Excel</button>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('aiReasonTbl','AI One-Word Delay Reasons')" title="Share on WhatsApp">__WA_ICON__</button>
           </span>
         </h3>
         <div class="box-search-wrap">
@@ -2281,26 +1995,21 @@ td.col-name, th.col-name{
         </div>
         <div class="tablewrap">
           <table id="aiReasonTbl">
-            <thead>
-              <tr>
-                <th class="num">#</th>
-                <th class="col-name">One-Word Reason</th>
-                <th class="num">Delay Trips</th>
-                <th class="num">% Share</th>
-                <th class="num">Avg Late Hrs</th>
-                <th class="col-name">Sample Remark</th>
-              </tr>
-            </thead>
+            <thead><tr><th class="num">#</th><th class="col-name">One-Word Reason</th><th class="num">Delay Trips</th><th class="num">% Share</th><th class="num">Avg Late Hrs</th><th class="col-name">Sample Remark</th></tr></thead>
             <tbody id="aiReasonTable"></tbody>
           </table>
         </div>
       </div>
 
       <div class="card">
-        <h3 class="section-title"><span>AI Delay Reason Chart</span><span class="badge-count" id="aiChartMeta"></span></h3>
-        <div class="chart-canvas-wrap" style="height:290px">
-          <canvas id="canvas-ai-reasons"></canvas>
-        </div>
+        <h3 class="section-title">
+          <span>AI Delay Reason Chart</span>
+          <span class="title-right">
+            <span class="badge-count" id="aiChartMeta"></span>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('aiReasonTbl','AI Delay Reason Chart')" title="Share on WhatsApp">__WA_ICON__</button>
+          </span>
+        </h3>
+        <div class="chart-canvas-wrap" style="height:290px"><canvas id="canvas-ai-reasons"></canvas></div>
       </div>
     </div>
 
@@ -2310,6 +2019,7 @@ td.col-name, th.col-name{
         <span class="title-right">
           <span class="badge-count" id="aiRawCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('aiRawTbl','AI_Analyzed_Raw_Data','ai_raw')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('aiRawTbl','AI Analyzed Delay Remarks')" title="Share on WhatsApp">__WA_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -2318,21 +2028,7 @@ td.col-name, th.col-name{
       </div>
       <div class="tablewrap tall">
         <table id="aiRawTbl">
-          <thead>
-            <tr>
-              <th class="num">#</th>
-              <th class="num">One-Word Reason</th>
-              <th>Trip ID</th>
-              <th>Vehicle No</th>
-              <th class="col-name">Client</th>
-              <th class="col-name">Branch</th>
-              <th class="col-name">Foreman</th>
-              <th class="col-name">Route</th>
-              <th class="num">Late Hrs</th>
-              <th class="num">Band</th>
-              <th class="col-name">Full Delay Remark</th>
-            </tr>
-          </thead>
+          <thead><tr><th class="num">#</th><th class="num">One-Word Reason</th><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th><th class="num">Late Hrs</th><th class="num">Band</th><th class="col-name">Full Delay Remark</th></tr></thead>
           <tbody id="aiRawTable"></tbody>
         </table>
       </div>
@@ -2344,7 +2040,11 @@ td.col-name, th.col-name{
   <section id="utilisationSection" class="card hidden">
     <h3 class="section-title">
       <span>Vehicle Utilisation</span>
-      <span class="title-right"><span class="badge-count" id="vehicleCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('utilisationTbl','Vehicle_Utilisation','all')">⬇ Excel</button></span>
+      <span class="title-right">
+        <span class="badge-count" id="vehicleCount"></span>
+        <button type="button" class="dl-mini" onclick="downloadBoxExcel('utilisationTbl','Vehicle_Utilisation','all')">⬇ Excel</button>
+        <button type="button" class="wa-mini" onclick="shareTableWhatsApp('utilisationTbl','Vehicle Utilisation')" title="Share on WhatsApp">__WA_ICON__</button>
+      </span>
     </h3>
     <div class="box-search-wrap">
       <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -2364,6 +2064,7 @@ td.col-name, th.col-name{
 const allRows = __INITIAL_ROWS_JSON__.filter(r => r.isClosed);
 const STATUS_TEXT = __INITIAL_STATUS_JSON__;
 const STATUS_IS_ERR = __INITIAL_STATUS_ERR__;
+const WA_ICON_HTML = __WA_ICON_JSON__;
 const MAX_DD_ROWS = 1000;
 const BAND_ORDER = ['0-1 hrs', '1-2 hrs', '2-5 hrs', '5-10 hrs', '10 Above'];
 
@@ -2388,9 +2089,7 @@ function classifyOneWord(remark){
   const txt = String(remark || '').trim().toLowerCase();
   if(!txt || ['-','--','na','n/a','none','null','delayed','delay','late'].includes(txt)) return 'Unspecified';
   for(const [label, kws] of AI_RULES_JS){
-    for(const kw of kws){
-      if(txt.includes(kw)) return label;
-    }
+    for(const kw of kws){ if(txt.includes(kw)) return label; }
   }
   return 'Other';
 }
@@ -2447,11 +2146,9 @@ const valueLabelPlugin = {
     const { ctx } = chart;
     ctx.save();
     const chartType = chart.config.type;
-
     chart.data.datasets.forEach((dataset, dsIdx) => {
       const meta = chart.getDatasetMeta(dsIdx);
       if(meta.hidden) return;
-
       if(chartType === 'doughnut'){
         const total = dataset.data.reduce((a, b) => a + Number(b || 0), 0);
         meta.data.forEach((arc, i) => {
@@ -2616,6 +2313,77 @@ function downloadCurrentDrawer(){
   exportTwoSheetExcel(summaryAOA, rawRowsToAOA(currentDrawerRows), currentDrawerFile);
 }
 
+// ---------- Per-Box WhatsApp Share Helpers ----------
+function openWhatsAppText(text){
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+}
+
+function formatAOAForWhatsApp(aoa, title){
+  if(!aoa || aoa.length <= 1) return '';
+  const headers = aoa[0];
+  const body = aoa.slice(1).filter(r => r.length > 1 || (r[0] && !/no data|no matching|no trips|no delayed/i.test(r[0])));
+  if(!body.length) return '';
+  const limit = 20;
+  const lines = [`*${title}*`, headers.join(' | '), '--------------------'];
+  body.slice(0, limit).forEach(r => {
+    lines.push(r.map(c => String(c || '').slice(0, 45)).join(' | '));
+  });
+  if(body.length > limit){
+    lines.push(`...and ${body.length - limit} more rows in dashboard`);
+  }
+  return lines.join('\n');
+}
+
+function shareTableWhatsApp(tableId, title){
+  const msg = formatAOAForWhatsApp(tableToAOA(tableId), title);
+  if(!msg){ alert('No data available in this box to share on WhatsApp.'); return; }
+  openWhatsAppText(msg);
+}
+
+function shareChartWhatsApp(chartId){
+  const def = CHART_DEFS.find(d => d.id === chartId);
+  const title = def ? def.title : chartId;
+  const cache = chartDataCache[chartId];
+  if(!cache || !cache.summaryAOA || cache.summaryAOA.length <= 1){
+    alert('No chart data available to share on WhatsApp.');
+    return;
+  }
+  const msg = formatAOAForWhatsApp(cache.summaryAOA, title);
+  if(msg) openWhatsAppText(msg);
+}
+
+function shareDrawerWhatsApp(){
+  const title = $('drawerTitle') ? $('drawerTitle').textContent : 'Trip Details';
+  shareTableWhatsApp('drawerTbl', title);
+}
+
+function shareTopSummaryWhatsApp(){
+  if(!allRows.length){ alert('No data available to share on WhatsApp.'); return; }
+  const total = allRows.length;
+  const dTrips = allRows.filter(r => r.isDelayed);
+  const delayed = dTrips.length;
+  const onTime = total - delayed;
+  const lines = [
+    '*Fleet Dashboard Summary*',
+    `Trip Closed: *${total}* | On-Time: *${onTime}* (${pct(onTime, total)}%) | Delay: *${delayed}* (${pct(delayed, total)}%)`,
+    '',
+    '*Delay Bands:*',
+    ...BAND_ORDER.map(b => {
+      const c = dTrips.filter(r => r.delayBand === b).length;
+      return `• ${b}: *${c}* (${pct(c, delayed)}%)`;
+    })
+  ];
+  openWhatsAppText(lines.join('\n'));
+}
+
+function shareListWhatsApp(listId, title){
+  const ul = $(listId);
+  if(!ul) return;
+  const items = [...ul.querySelectorAll('li')].map(li => `• ${li.textContent.replace(/\s+/g, ' ').trim()}`);
+  if(!items.length) return;
+  openWhatsAppText([`*${title}*`, ...items].join('\n'));
+}
+
 function buildClientBranchDelayStats(rows){
   const map = {};
   rows.forEach(r => {
@@ -2639,76 +2407,6 @@ function buildClientBranchDelayStats(rows){
       avgHrs: x.delayed ? Math.round((x.hrsSum / x.delayed) * 10) / 10 : 0
     }))
     .sort((a, b) => b.delayed - a.delayed || b.delayPct - a.delayPct || b.total - a.total);
-}
-
-function sendMailSummary(target){
-  if(!allRows.length){
-    alert('No data available to include in email.');
-    return;
-  }
-  const total = allRows.length;
-  const delayTrips = allRows.filter(r => r.isDelayed);
-  const delayed = delayTrips.length;
-  const onTime = total - delayed;
-  const perf = pct(onTime, total);
-
-  let subject = '';
-  let lines = [];
-
-  if(target === 'branch'){
-    subject = `Fleet Branch Performance Summary — ${total} Closed Trips (${perf}% On-Time)`;
-    const stats = groupStats(allRows, 'branch').sort((a,b) => b.delayed - a.delayed || b.total - a.total);
-    lines = [
-      'Dear Branch Team,', '',
-      'Please find below the latest Branch-wise (Controlling Staff) Trip Performance summary:',
-      `Overall: Total=${total} | On-Time=${onTime} (${perf}%) | Delay=${delayed} (${pct(delayed, total)}%)`, '',
-      'Branch | Total | On-Time | Delay | Delay % | Perf %',
-      '----------------------------------------------------',
-      ...stats.map(x => `${x.name} | ${x.total} | ${x.onTime} | ${x.delayed} | ${x.delayPct}% | ${x.perf}%`), '',
-      'Regards,', 'Fleet Operations Team'
-    ];
-  } else {
-    subject = `Fleet Client Performance Update — ${total} Closed Trips (${perf}% On-Time)`;
-    const stats = groupStats(allRows, 'client').sort((a,b) => b.total - a.total);
-    lines = [
-      'Dear Client Team,', '',
-      'Please find below the latest Client-wise Trip Performance summary:',
-      `Overall: Total=${total} | On-Time=${onTime} (${perf}%) | Delay=${delayed} (${pct(delayed, total)}%)`, '',
-      'Client | Total | On-Time | Delay | Delay % | Perf %',
-      '----------------------------------------------------',
-      ...stats.map(x => `${x.name} | ${x.total} | ${x.onTime} | ${x.delayed} | ${x.delayPct}% | ${x.perf}%`), '',
-      'Regards,', 'Fleet Operations Team'
-    ];
-  }
-
-  window.open(`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join('\n'))}`, '_blank');
-}
-
-function sendWhatsAppSummary(){
-  if(!allRows.length){
-    alert('No data available to send on WhatsApp.');
-    return;
-  }
-  const total = allRows.length;
-  const delayTrips = allRows.filter(r => r.isDelayed);
-  const delayed = delayTrips.length;
-  const onTime = total - delayed;
-  const perf = pct(onTime, total);
-  const allCB = buildClientBranchDelayStats(allRows);
-  const cbList = allCB.slice(0, 15);
-
-  const lines = [
-    '*Fleet Delay & Performance Summary*',
-    `Total Closed: *${total}* | On-Time: *${onTime}* (${perf}%) | Delay: *${delayed}* (${pct(delayed, total)}%)`,
-    '',
-    '*Client & Branch Wise Delay:*',
-    ...cbList.map((x, i) => `${i + 1}. ${x.client} (${x.branch}) — *${x.delayed}*/${x.total} (${x.delayPct}%)`),
-    cbList.length < allCB.length ? `...and ${allCB.length - cbList.length} more in dashboard` : '',
-    '',
-    '— Fleet Operations'
-  ].filter(Boolean);
-
-  window.open(`https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`, '_blank');
 }
 
 function rowMatchesQuery(r, q){
@@ -2852,13 +2550,9 @@ function updateDrawer(rows){
   } else {
     $('drawerBody').innerHTML = items.slice(0, MAX_DD_ROWS).map((r, i) => `
       <tr>
-        <td class="num">${i+1}</td>
-        <td>${esc(r.tripId || '-')}</td>
-        <td><b>${esc(r.vehicle)}</b></td>
-        <td class="col-name">${esc(r.client)}</td>
-        <td class="col-name">${esc(r.branch)}</td>
-        <td class="col-name">${esc(r.foreman)}</td>
-        <td class="col-name">${esc(r.route)}</td>
+        <td class="num">${i+1}</td><td>${esc(r.tripId || '-')}</td><td><b>${esc(r.vehicle)}</b></td>
+        <td class="col-name">${esc(r.client)}</td><td class="col-name">${esc(r.branch)}</td>
+        <td class="col-name">${esc(r.foreman)}</td><td class="col-name">${esc(r.route)}</td>
         <td class="col-name">${esc(r.finalTouching || '-')}</td>
         <td class="num">${r.isDelayed ? `<span class="pill late">${esc(r.lateHrs || 'Delayed')}</span>` : '<span class="pill ok">On-Time</span>'}</td>
         <td class="num">${r.isDelayed ? `<span class="pill amber">${esc(r.delayBand)}</span>` : '-'}</td>
@@ -3008,14 +2702,10 @@ function renderActionPlan(rows, noMatchMsg){
     const isSel = selectedActionVehicle && selectedActionVehicle === x.name;
     return `
       <tr class="row-clickable${isSel ? ' row-selected' : ''}" data-actveh="${esc(x.name)}" title="Click to view raw trip data">
-        <td class="num">${i + 1}</td>
-        <td class="col-name"><b>${esc(x.name)}</b></td>
-        <td class="num c-blue">${x.total}</td>
-        <td class="num c-ok">${x.onTime}</td>
-        <td class="num c-late"><b>${x.delayed}</b></td>
-        <td class="num c-late">${x.delayPct}%</td>
-        <td class="num"><span class="pill ${x.pillCls}">${x.badge}</span></td>
-        <td class="col-name">${x.rec}</td>
+        <td class="num">${i + 1}</td><td class="col-name"><b>${esc(x.name)}</b></td>
+        <td class="num c-blue">${x.total}</td><td class="num c-ok">${x.onTime}</td>
+        <td class="num c-late"><b>${x.delayed}</b></td><td class="num c-late">${x.delayPct}%</td>
+        <td class="num"><span class="pill ${x.pillCls}">${x.badge}</span></td><td class="col-name">${x.rec}</td>
       </tr>
     `;
   }).join('') || `<tr><td colspan="8" class="empty-cell">${noMatchMsg}</td></tr>`;
@@ -3035,9 +2725,7 @@ function renderActionPlan(rows, noMatchMsg){
   }
   lastActionRawRows = rawRows;
 
-  $('actionRawCount').textContent = filterLabel
-    ? `(${rawRows.length} trips · ${filterLabel})`
-    : `(${rawRows.length} trips)`;
+  $('actionRawCount').textContent = filterLabel ? `(${rawRows.length} trips · ${filterLabel})` : `(${rawRows.length} trips)`;
   $('actionRawTable').innerHTML = renderRawTripRows(rawRows, noMatchMsg);
   $('actionRawNote').textContent = rawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${rawRows.length} trips` : '';
 }
@@ -3079,9 +2767,7 @@ $('actionPlanTable').addEventListener('click', e => {
   selectedActionGroup = null;
   renderActionPlan(allRows, 'No data uploaded');
   applyAllBoxSearches();
-  if(selectedActionVehicle){
-    $('actionRawCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }
+  if(selectedActionVehicle){ $('actionRawCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
 });
 
 function renderAIAnalysis(){
@@ -3091,19 +2777,13 @@ function renderAIAnalysis(){
   const map = {};
   delayRows.forEach(r => {
     const word = r.aiReason || classifyOneWord(r.reason);
-    if(!map[word]){
-      map[word] = { word, count: 0, hrsSum: 0, sample: r.reason || '-' };
-    }
+    if(!map[word]) map[word] = { word, count: 0, hrsSum: 0, sample: r.reason || '-' };
     map[word].count++;
     map[word].hrsSum += Number(r.lateHrsFloat || 0);
   });
 
   const list = Object.values(map)
-    .map(x => ({
-      ...x,
-      share: pct(x.count, totalDelay),
-      avgHrs: x.count ? Math.round((x.hrsSum / x.count) * 10) / 10 : 0
-    }))
+    .map(x => ({ ...x, share: pct(x.count, totalDelay), avgHrs: x.count ? Math.round((x.hrsSum / x.count) * 10) / 10 : 0 }))
     .sort((a, b) => b.count - a.count);
 
   const topReason = list.length ? `${list[0].word} (${list[0].count})` : '—';
@@ -3116,7 +2796,6 @@ function renderAIAnalysis(){
   $('aiReasonCnt').textContent = `(${list.length} reasons)`;
   $('aiReasonTable').innerHTML = list.map((x, i) => {
     const isSel = selectedAIReason === x.word;
-    const sampleShort = String(x.sample || '-').slice(0, 75);
     return `
       <tr class="row-clickable${isSel ? ' row-selected' : ''}" data-aireason="${esc(x.word)}" title="Click to filter raw remarks for ${esc(x.word)}">
         <td class="num">${i + 1}</td>
@@ -3124,7 +2803,7 @@ function renderAIAnalysis(){
         <td class="num c-late"><b>${x.count}</b></td>
         <td class="num">${x.share}%</td>
         <td class="num">${x.avgHrs} hrs</td>
-        <td class="col-name">${esc(sampleShort)}</td>
+        <td class="col-name">${esc(String(x.sample || '-').slice(0, 75))}</td>
       </tr>
     `;
   }).join('') || `<tr><td colspan="6" class="empty-cell">No delayed remarks to analyze</td></tr>`;
@@ -3134,19 +2813,14 @@ function renderAIAnalysis(){
     : delayRows;
   lastAIRawRows = rawRows;
 
-  $('aiRawCount').textContent = selectedAIReason
-    ? `(${rawRows.length} trips · ${selectedAIReason})`
-    : `(${rawRows.length} delayed trips)`;
+  $('aiRawCount').textContent = selectedAIReason ? `(${rawRows.length} trips · ${selectedAIReason})` : `(${rawRows.length} delayed trips)`;
   $('aiRawTable').innerHTML = rawRows.slice(0, MAX_DD_ROWS).map((r, i) => `
     <tr>
       <td class="num">${i + 1}</td>
       <td class="num"><span class="pill purple">${esc(r.aiReason || classifyOneWord(r.reason))}</span></td>
-      <td>${esc(r.tripId || '-')}</td>
-      <td><b>${esc(r.vehicle)}</b></td>
-      <td class="col-name">${esc(r.client)}</td>
-      <td class="col-name">${esc(r.branch)}</td>
-      <td class="col-name">${esc(r.foreman)}</td>
-      <td class="col-name">${esc(r.route)}</td>
+      <td>${esc(r.tripId || '-')}</td><td><b>${esc(r.vehicle)}</b></td>
+      <td class="col-name">${esc(r.client)}</td><td class="col-name">${esc(r.branch)}</td>
+      <td class="col-name">${esc(r.foreman)}</td><td class="col-name">${esc(r.route)}</td>
       <td class="num"><span class="pill late">${esc(r.lateHrs || 'Delayed')}</span></td>
       <td class="num"><span class="pill amber">${esc(r.delayBand)}</span></td>
       <td class="col-name">${esc(r.reason || '-')}</td>
@@ -3163,27 +2837,17 @@ function renderAIAnalysis(){
       type: 'bar',
       data: {
         labels: topChart.map(x => x.word),
-        datasets: [{
-          label: 'Delay Trips',
-          data: topChart.map(x => x.count),
-          backgroundColor: '#7c3aed',
-          borderRadius: 6
-        }]
+        datasets: [{ label: 'Delay Trips', data: topChart.map(x => x.count), backgroundColor: '#7c3aed', borderRadius: 6 }]
       },
       options: {
-        responsive: true,
-        maintainAspectRatio: false,
+        responsive: true, maintainAspectRatio: false,
         layout: { padding: { top: 18 } },
         plugins: { legend: { display: false } },
-        scales: {
-          y: { beginAtZero: true, grace: '15%', ticks: { precision: 0, font: { size: 10 } } },
-          x: { ticks: { font: { size: 10, weight: 'bold' } } }
-        }
+        scales: { y: { beginAtZero: true, grace: '15%', ticks: { precision: 0, font: { size: 10 } } }, x: { ticks: { font: { size: 10, weight: 'bold' } } } }
       },
       plugins: [valueLabelPlugin]
     });
   }
-
   applyBoxSearchInput($('srch-ai-reason'));
   applyBoxSearchInput($('srch-ai-raw'));
 }
@@ -3194,9 +2858,7 @@ $('aiReasonTable').addEventListener('click', e => {
   const w = tr.dataset.aireason || '';
   selectedAIReason = (selectedAIReason === w) ? '' : w;
   renderAIAnalysis();
-  if(selectedAIReason){
-    $('aiRawCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }
+  if(selectedAIReason){ $('aiRawCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
 });
 
 const CHART_DEFS = [
@@ -3221,15 +2883,14 @@ function initChartsDOM(){
         <span class="title-right">
           <span class="badge-count" id="chart-cnt-${def.id}"></span>
           <button type="button" class="dl-mini" onclick="downloadChartExcel('${def.id}')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareChartWhatsApp('${def.id}')" title="Share on WhatsApp">${WA_ICON_HTML}</button>
         </span>
       </h3>
       <div class="box-search-wrap">
         <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
         <input type="search" class="box-search" id="chart-srch-${def.id}" data-chart-id="${def.id}" placeholder="${def.placeholder}">
       </div>
-      <div class="chart-canvas-wrap">
-        <canvas id="canvas-${def.id}"></canvas>
-      </div>
+      <div class="chart-canvas-wrap"><canvas id="canvas-${def.id}"></canvas></div>
       <div class="chart-footer">
         <span class="badge-count" id="chart-meta-${def.id}"></span>
         <button type="button" class="raw-toggle-btn" id="raw-btn-${def.id}" onclick="toggleChartRaw('${def.id}')">View Raw Data ▼</button>
@@ -3237,14 +2898,7 @@ function initChartsDOM(){
       <div class="chart-raw-drawer hidden" id="chart-raw-${def.id}">
         <div class="tablewrap">
           <table>
-            <thead>
-              <tr>
-                <th class="num">#</th><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th>
-                <th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th>
-                <th class="col-name">Final Touching</th><th class="num">Late Hrs</th><th class="num">Band</th>
-                <th class="num">Status</th><th class="col-name">Remarks</th>
-              </tr>
-            </thead>
+            <thead><tr><th class="num">#</th><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th><th class="col-name">Final Touching</th><th class="num">Late Hrs</th><th class="num">Band</th><th class="num">Status</th><th class="col-name">Remarks</th></tr></thead>
             <tbody id="chart-tbody-${def.id}"></tbody>
           </table>
         </div>
@@ -3258,10 +2912,7 @@ function initChartsDOM(){
     inp.addEventListener('input', () => {
       const id = inp.dataset.chartId;
       clearTimeout(t);
-      t = setTimeout(() => {
-        chartQueries[id] = inp.value || '';
-        renderSingleChart(id);
-      }, 90);
+      t = setTimeout(() => { chartQueries[id] = inp.value || ''; renderSingleChart(id); }, 90);
     });
   });
 }
@@ -3362,27 +3013,16 @@ function renderSingleChart(id){
   if(def.type === 'doughnut'){
     chartInstances[id] = new Chart(canvas, {
       type: 'doughnut',
-      data: {
-        labels,
-        datasets: [{ data: onTimeData, backgroundColor: ['#159a68', '#dc2626'], borderWidth: 2, borderColor: '#fff' }]
-      },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { position: 'bottom', labels: { font: { size: 11, weight: 'bold' } } } }
-      },
+      data: { labels, datasets: [{ data: onTimeData, backgroundColor: ['#159a68', '#dc2626'], borderWidth: 2, borderColor: '#fff' }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { font: { size: 11, weight: 'bold' } } } } },
       plugins: [valueLabelPlugin]
     });
   } else if(def.type === 'band'){
     chartInstances[id] = new Chart(canvas, {
       type: 'bar',
-      data: {
-        labels,
-        datasets: [{ label: 'Delayed Trips', data: delayData, backgroundColor: ['#f59e0b','#f97316','#ef4444','#dc2626','#991b1b'], borderRadius: 6 }]
-      },
+      data: { labels, datasets: [{ label: 'Delayed Trips', data: delayData, backgroundColor: ['#f59e0b','#f97316','#ef4444','#dc2626','#991b1b'], borderRadius: 6 }] },
       options: {
-        responsive: true, maintainAspectRatio: false,
-        layout: { padding: { top: 18 } },
-        plugins: { legend: { display: false } },
+        responsive: true, maintainAspectRatio: false, layout: { padding: { top: 18 } }, plugins: { legend: { display: false } },
         scales: { y: { beginAtZero: true, grace: '15%', ticks: { precision: 0, font: { size: 10 } } }, x: { ticks: { font: { size: 10 } } } }
       },
       plugins: [valueLabelPlugin]
@@ -3390,21 +3030,11 @@ function renderSingleChart(id){
   } else {
     chartInstances[id] = new Chart(canvas, {
       type: 'bar',
-      data: {
-        labels,
-        datasets: [
-          { label: 'On-Time', data: onTimeData, backgroundColor: '#159a68', borderRadius: 5 },
-          { label: 'Delay', data: delayData, backgroundColor: '#dc2626', borderRadius: 5 }
-        ]
-      },
+      data: { labels, datasets: [{ label: 'On-Time', data: onTimeData, backgroundColor: '#159a68', borderRadius: 5 }, { label: 'Delay', data: delayData, backgroundColor: '#dc2626', borderRadius: 5 }] },
       options: {
-        responsive: true, maintainAspectRatio: false,
-        layout: { padding: { top: 16 } },
+        responsive: true, maintainAspectRatio: false, layout: { padding: { top: 16 } },
         plugins: { legend: { position: 'top', labels: { font: { size: 10.5, weight: 'bold' } } } },
-        scales: {
-          x: { stacked: false, ticks: { font: { size: 9.5 } } },
-          y: { beginAtZero: true, grace: '15%', ticks: { precision: 0, font: { size: 10 } } }
-        }
+        scales: { x: { stacked: false, ticks: { font: { size: 9.5 } } }, y: { beginAtZero: true, grace: '15%', ticks: { precision: 0, font: { size: 10 } } } }
       },
       plugins: [valueLabelPlugin]
     });
@@ -3515,9 +3145,7 @@ function render(){
 
   $('clientCount').textContent = `(${clients.length} clients)`;
   $('clientsTable').innerHTML = renderFullTabRows(clients, noMatchMsg, 'client');
-  $('clientRawCount').textContent = selectedClientFilter
-    ? `(${clientRawRows.length} trips · ${selectedClientFilter})`
-    : `(${clientRawRows.length} trips)`;
+  $('clientRawCount').textContent = selectedClientFilter ? `(${clientRawRows.length} trips · ${selectedClientFilter})` : `(${clientRawRows.length} trips)`;
   $('clientRawTable').innerHTML = renderRawTripRows(clientRawRows, noMatchMsg);
   $('clientRawNote').textContent = clientRawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${clientRawRows.length} trips` : '';
 
@@ -3528,9 +3156,7 @@ function render(){
 
   $('branchCount').textContent = `(Controlling Staff · ${branches.length})`;
   $('branchesTable').innerHTML = renderFullTabRows(branches, noMatchMsg, 'branch');
-  $('branchRawCount').textContent = selectedBranchFilter
-    ? `(${branchRawRows.length} trips · ${selectedBranchFilter})`
-    : `(${branchRawRows.length} trips)`;
+  $('branchRawCount').textContent = selectedBranchFilter ? `(${branchRawRows.length} trips · ${selectedBranchFilter})` : `(${branchRawRows.length} trips)`;
   $('branchRawTable').innerHTML = renderRawTripRows(branchRawRows, noMatchMsg);
   $('branchRawNote').textContent = branchRawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${branchRawRows.length} trips` : '';
 
@@ -3540,14 +3166,10 @@ function render(){
     const isSel = selectedDelayCB && selectedDelayCB.client === x.client && selectedDelayCB.branch === x.branch;
     return `
       <tr class="row-clickable${isSel ? ' row-selected' : ''}" data-cbclient="${esc(x.client)}" data-cbbranch="${esc(x.branch)}" title="Click to filter delayed trips below">
-        <td class="num">${i + 1}</td>
-        <td class="col-name"><b>${esc(x.client)}</b></td>
-        <td class="col-name">${esc(x.branch)}</td>
-        <td class="num c-blue">${x.total}</td>
-        <td class="num c-ok">${x.onTime}</td>
-        <td class="num"><span class="pill late">${x.delayed}</span></td>
-        <td class="num c-late">${x.delayPct}%</td>
-        <td class="num">${x.avgHrs} hrs</td>
+        <td class="num">${i + 1}</td><td class="col-name"><b>${esc(x.client)}</b></td>
+        <td class="col-name">${esc(x.branch)}</td><td class="num c-blue">${x.total}</td>
+        <td class="num c-ok">${x.onTime}</td><td class="num"><span class="pill late">${x.delayed}</span></td>
+        <td class="num c-late">${x.delayPct}%</td><td class="num">${x.avgHrs} hrs</td>
       </tr>
     `;
   }).join('') || `<tr><td colspan="8" class="empty-cell">${noMatchMsg}</td></tr>`;
@@ -3629,28 +3251,16 @@ $('arrivalSummaryTable').addEventListener('click', e => {
 });
 
 const sectionMap = {
-  dashboard:'dashboard',
-  clients:'clientsSection',
-  branches:'branchesSection',
-  delays:'delaysSection',
-  routes:'routesSection',
-  arrivals:'arrivalsSection',
-  charts:'chartsSection',
-  actionplan:'actionPlanSection',
-  aianalysis:'aiAnalysisSection',
+  dashboard:'dashboard', clients:'clientsSection', branches:'branchesSection',
+  delays:'delaysSection', routes:'routesSection', arrivals:'arrivalsSection',
+  charts:'chartsSection', actionplan:'actionPlanSection', aianalysis:'aiAnalysisSection',
   utilisation:'utilisationSection'
 };
 const titleMap = {
-  dashboard:'Dashboard',
-  clients:'Client Performance',
-  branches:'Branch Performance',
-  delays:'Delay Report',
-  routes:'Route Performance',
-  arrivals:'Arrival Report',
-  charts:'Charts — Performance Overview',
-  actionplan:'Action Plan — Warning & Removal',
-  aianalysis:'AI Analysis — Delay Remarks',
-  utilisation:'Vehicle Utilisation'
+  dashboard:'Dashboard', clients:'Client Performance', branches:'Branch Performance',
+  delays:'Delay Report', routes:'Route Performance', arrivals:'Arrival Report',
+  charts:'Charts — Performance Overview', actionplan:'Action Plan — Warning & Removal',
+  aianalysis:'AI Analysis — Delay Remarks', utilisation:'Vehicle Utilisation'
 };
 
 document.querySelectorAll('.navitem[data-page]').forEach(el => el.addEventListener('click', () => {
@@ -3662,11 +3272,8 @@ document.querySelectorAll('.navitem[data-page]').forEach(el => el.addEventListen
   target.classList.remove('hidden');
   target.classList.remove('page-animate'); void target.offsetWidth; target.classList.add('page-animate');
   $('pageTitle').textContent = titleMap[page] || 'Dashboard';
-  if(page === 'charts'){
-    setTimeout(renderAllCharts, 40);
-  } else if(page === 'aianalysis'){
-    setTimeout(renderAIAnalysis, 40);
-  }
+  if(page === 'charts'){ setTimeout(renderAllCharts, 40); }
+  else if(page === 'aianalysis'){ setTimeout(renderAIAnalysis, 40); }
 }));
 
 render();
@@ -3680,6 +3287,8 @@ final_html = (
     .replace("__INITIAL_ROWS_JSON__", rows_json)
     .replace("__INITIAL_STATUS_JSON__", status_json)
     .replace("__INITIAL_STATUS_ERR__", status_is_err_json)
+    .replace("__WA_ICON_JSON__", wa_icon_json)
+    .replace("__WA_ICON__", WA_SVG_ICON)
 )
 
 components.html(final_html, height=1120, scrolling=True)
