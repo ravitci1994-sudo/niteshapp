@@ -1146,10 +1146,82 @@ body{
 .page-animate{animation:panelReveal 0.32s cubic-bezier(0.22,1,0.36,1)}
 
 .main{flex:1;min-width:0;padding:24px 28px 34px}
-.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.top{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:14px;
+  flex-wrap:wrap;
+  margin-bottom:18px;
+}
+.top-left{min-width:0;flex:1 1 240px}
 h1{font-size:24px;margin:0;letter-spacing:-0.3px}
 .status-msg{font-size:11.5px;color:var(--green);font-weight:600;margin-top:4px;line-height:1.35}
+.status-msg.filtered{color:var(--blue)}
 .status-msg.err{color:var(--red)}
+
+/* ---------- Top-Right Global Search Bar ---------- */
+.search-wrap{
+  position:relative;
+  display:flex;
+  align-items:center;
+  flex:0 0 320px;
+  max-width:100%;
+  background:rgba(255,255,255,0.78);
+  backdrop-filter:blur(16px) saturate(160%);
+  -webkit-backdrop-filter:blur(16px) saturate(160%);
+  border:1.5px solid rgba(255,255,255,0.92);
+  border-radius:12px;
+  box-shadow:0 8px 22px -10px rgba(23,35,59,0.18), inset 0 1px 0 rgba(255,255,255,0.95);
+  transition:border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+.search-wrap:focus-within{
+  background:rgba(255,255,255,0.94);
+  border-color:rgba(37,99,235,0.55);
+  box-shadow:0 0 0 3px rgba(37,99,235,0.14), 0 10px 24px -12px rgba(37,99,235,0.28);
+}
+.search-ico{
+  position:absolute;
+  left:12px;
+  width:15px;
+  height:15px;
+  color:#64748b;
+  pointer-events:none;
+  flex-shrink:0;
+}
+.search-input{
+  width:100%;
+  border:none;
+  background:transparent;
+  outline:none;
+  font-family:inherit;
+  font-size:12.5px;
+  font-weight:500;
+  color:var(--ink);
+  padding:10px 34px 10px 35px;
+}
+.search-input::placeholder{color:#7a8aa1;font-weight:500}
+.search-input::-webkit-search-cancel-button{display:none}
+.search-clear{
+  position:absolute;
+  right:8px;
+  width:22px;
+  height:22px;
+  border:none;
+  border-radius:999px;
+  background:rgba(100,116,139,0.16);
+  color:#334155;
+  font-size:14px;
+  line-height:1;
+  font-weight:700;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:0;
+  transition:background 0.16s ease, color 0.16s ease;
+}
+.search-clear:hover{background:rgba(229,72,77,0.18);color:var(--red)}
 
 .card{
   background:var(--glass);
@@ -1163,6 +1235,7 @@ h1{font-size:24px;margin:0;letter-spacing:-0.3px}
   transition:transform 0.22s ease, box-shadow 0.22s ease;
 }
 .card:hover{transform:translateY(-2px);box-shadow:0 16px 30px -14px rgba(37,99,235,0.2), inset 0 1px 0 rgba(255,255,255,0.95)}
+.section-gap{margin-bottom:16px}
 
 /* ---------- Trip Closed / Delay Trip Dropdown Box ---------- */
 .status-outer{margin-bottom:16px}
@@ -1241,14 +1314,14 @@ h1{font-size:24px;margin:0;letter-spacing:-0.3px}
 .dd-close:hover{background:#e2e8f0}
 
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
-.section-title{font-size:13.5px;font-weight:800;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--ink)}
+.section-title{font-size:13.5px;font-weight:800;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--ink);flex-wrap:wrap}
 .badge-count{font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap}
 
 .tablewrap{
   overflow-x:auto;overflow-y:auto;-webkit-overflow-scrolling:touch;
   max-height:310px;border-radius:10px;border:1px solid rgba(203,213,225,0.55);background:rgba(255,255,255,0.58);
 }
-.tablewrap.tall{max-height:600px}
+.tablewrap.tall{max-height:560px}
 
 table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}
 th{
@@ -1259,6 +1332,8 @@ td,th{padding:9px 10px;border-bottom:1px solid rgba(203,213,225,0.55)}
 td{color:#1e293b}
 tbody tr:last-child td{border-bottom:none}
 tbody tr:hover{background:rgba(37,99,235,0.06)}
+tbody tr.row-clickable{cursor:pointer}
+tbody tr.row-selected{background:rgba(37,99,235,0.11)!important}
 
 td.col-name, th.col-name{
   white-space:normal;word-break:break-word;overflow-wrap:anywhere;line-height:1.28;min-width:105px;max-width:205px;
@@ -1276,7 +1351,11 @@ td.col-name, th.col-name{
 .hidden{display:none!important}
 
 @media(max-width:1080px){.grid2{grid-template-columns:1fr}}
-@media(max-width:900px){.sidebar{width:206px;padding:20px 12px}.main{padding:18px 16px}}
+@media(max-width:900px){
+  .sidebar{width:206px;padding:20px 12px}
+  .main{padding:18px 16px}
+  .search-wrap{flex:0 0 260px}
+}
 @media(max-width:680px){
   .layout{flex-direction:column}
   .sidebar{
@@ -1300,9 +1379,12 @@ td.col-name, th.col-name{
   .navitem .ico{width:auto;font-size:13px}
 
   .main{padding:14px 10px 28px}
-  .top{margin-bottom:14px}
+  .top{flex-direction:column;align-items:stretch;gap:10px;margin-bottom:14px}
+  .top-left{flex:none}
   h1{font-size:20px}
   .status-msg{font-size:11px;margin-top:2px}
+  .search-wrap{flex:none;width:100%}
+  .search-input{font-size:16px;padding:10px 36px 10px 36px}
 
   .status-grid{display:flex;flex-direction:column;gap:9px}
   .status-box{padding:12px 13px}
@@ -1311,13 +1393,14 @@ td.col-name, th.col-name{
   .status-dd{grid-column:auto;grid-row:auto;padding:10px 9px;margin-top:-2px}
 
   .grid2{gap:12px;margin-bottom:12px}
+  .section-gap{margin-bottom:12px}
   .card{padding:13px 11px;border-radius:14px}
   .card:hover{transform:none}
   .section-title{font-size:13px;margin-bottom:10px}
   .badge-count{font-size:10.5px}
 
   .tablewrap{max-height:330px}
-  .tablewrap.tall{max-height:65vh}
+  .tablewrap.tall{max-height:60vh}
   table{font-size:11px}
   th{font-size:10px;letter-spacing:0.1px}
   td,th{padding:8px 6px}
@@ -1346,9 +1429,25 @@ td.col-name, th.col-name{
 
 <main class="main">
   <div class="top">
-    <div>
+    <div class="top-left">
       <h1 id="pageTitle">Dashboard</h1>
       <div id="uploadStatus" class="status-msg"></div>
+    </div>
+    <div class="search-wrap" role="search">
+      <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="8"></circle>
+        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+      </svg>
+      <input
+        id="globalSearch"
+        class="search-input"
+        type="search"
+        placeholder="Search client, foreman, branch..."
+        autocomplete="off"
+        spellcheck="false"
+        aria-label="Search client name, foreman name, or branch person name"
+      >
+      <button type="button" id="clearSearch" class="search-clear hidden" title="Clear search" aria-label="Clear search">×</button>
     </div>
   </div>
 
@@ -1358,7 +1457,6 @@ td.col-name, th.col-name{
     <div class="card status-outer">
       <h3 class="section-title">Trip Status Summary <span class="badge-count">Click box to view / hide trips</span></h3>
       <div class="status-grid">
-        <!-- Box 1: Trip Closed -->
         <button type="button" class="status-box box-closed" data-box="closed" aria-expanded="false">
           <div class="s-head">
             <span class="s-title">✅ Trip Closed</span>
@@ -1400,7 +1498,6 @@ td.col-name, th.col-name{
           <div class="dd-note" id="dd-closed-note"></div>
         </div>
 
-        <!-- Box 2: Delay Trip -->
         <button type="button" class="status-box box-delay" data-box="delay" aria-expanded="false">
           <div class="s-head">
             <span class="s-title">⚠️ Delay Trip</span>
@@ -1570,14 +1667,47 @@ td.col-name, th.col-name{
     </div>
   </section>
 
-  <!-- CLIENT PERFORMANCE TAB -->
-  <section id="clientsSection" class="card hidden">
-    <h3 class="section-title">Client Performance <span class="badge-count" id="clientCount"></span></h3>
-    <div class="tablewrap tall">
-      <table>
-        <thead><tr><th class="col-name">Client</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
-        <tbody id="clientsTable"></tbody>
-      </table>
+  <!-- CLIENT PERFORMANCE TAB: Summary + Raw Data Below -->
+  <section id="clientsSection" class="hidden">
+    <div class="card section-gap">
+      <h3 class="section-title">
+        <span>Client Performance</span>
+        <span class="badge-count" id="clientCount"></span>
+      </h3>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th class="col-name">Client</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
+          <tbody id="clientsTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 class="section-title">
+        <span>Client Wise Raw Data</span>
+        <span class="badge-count" id="clientRawCount"></span>
+      </h3>
+      <div class="tablewrap tall">
+        <table>
+          <thead>
+            <tr>
+              <th class="num">#</th>
+              <th>Trip ID</th>
+              <th>Vehicle No</th>
+              <th class="col-name">Client</th>
+              <th class="col-name">Branch</th>
+              <th class="col-name">Foreman</th>
+              <th class="col-name">Route</th>
+              <th class="col-name">Final Touching</th>
+              <th class="num">Late Hrs</th>
+              <th class="num">Status</th>
+              <th class="col-name">Remarks</th>
+            </tr>
+          </thead>
+          <tbody id="clientRawTable"></tbody>
+        </table>
+      </div>
+      <div class="dd-note" id="clientRawNote"></div>
     </div>
   </section>
 
@@ -1633,9 +1763,20 @@ const STATUS_TEXT = __INITIAL_STATUS_JSON__;
 const STATUS_IS_ERR = __INITIAL_STATUS_ERR__;
 const MAX_DD_ROWS = 1000;
 
+let searchQuery = '';
+let searchTimer = null;
+
 const $ = id => document.getElementById(id);
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function pct(a, b){ return b ? Math.round((a / b) * 1000) / 10 : 0; }
+
+function matchesSearch(row, query){
+  const q = String(query || '').trim().toLowerCase();
+  if(!q) return true;
+  const hay = `${row.client || ''} ${row.foreman || ''} ${row.branch || ''}`.toLowerCase();
+  const terms = q.split(/\s+/).filter(Boolean);
+  return terms.every(t => hay.includes(t));
+}
 
 function groupStats(rows, key){
   const map = {};
@@ -1673,21 +1814,28 @@ function renderPerfRows(items, emptyMsg){
   `).join('');
 }
 
-function renderFullTabRows(items, emptyMsg){
+function renderFullTabRows(items, emptyMsg, clickableClient = false){
   if(!items.length){
     return `<tr><td colspan="7" class="empty-cell">${emptyMsg}</td></tr>`;
   }
-  return items.map(x => `
-    <tr>
-      <td class="col-name" title="${esc(x.name)}"><b>${esc(x.name)}</b></td>
-      <td class="num c-blue">${x.total}</td>
-      <td class="num c-ok">${x.onTime}</td>
-      <td class="num c-ok">${x.perf}%</td>
-      <td class="num c-late">${x.delayed}</td>
-      <td class="num c-late">${x.delayPct}%</td>
-      <td class="num">${renderPerfCell(x.perf)}</td>
-    </tr>
-  `).join('');
+  const activeQ = searchQuery.trim().toLowerCase();
+  return items.map(x => {
+    const isSel = clickableClient && activeQ && activeQ === String(x.name || '').trim().toLowerCase();
+    const attrs = clickableClient
+      ? `class="row-clickable${isSel ? ' row-selected' : ''}" data-client="${esc(x.name)}" title="Click to filter raw data for ${esc(x.name)}"`
+      : '';
+    return `
+      <tr ${attrs}>
+        <td class="col-name" title="${esc(x.name)}"><b>${esc(x.name)}</b></td>
+        <td class="num c-blue">${x.total}</td>
+        <td class="num c-ok">${x.onTime}</td>
+        <td class="num c-ok">${x.perf}%</td>
+        <td class="num c-late">${x.delayed}</td>
+        <td class="num c-late">${x.delayPct}%</td>
+        <td class="num">${renderPerfCell(x.perf)}</td>
+      </tr>
+    `;
+  }).join('');
 }
 
 function renderStatusDropdown(prefix, title, items, emptyMsg){
@@ -1713,6 +1861,34 @@ function renderStatusDropdown(prefix, title, items, emptyMsg){
     </tr>
   `).join('');
   $(`dd-${prefix}-note`).textContent = items.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${items.length} trips` : '';
+}
+
+function renderClientRawTable(items, emptyMsg){
+  $('clientRawCount').textContent = `(${items.length} trips)`;
+  if(!items.length){
+    $('clientRawTable').innerHTML = `<tr><td colspan="11" class="empty-cell">${emptyMsg}</td></tr>`;
+    $('clientRawNote').textContent = '';
+    return;
+  }
+  const shown = items.slice(0, MAX_DD_ROWS);
+  $('clientRawTable').innerHTML = shown.map((r, i) => `
+    <tr>
+      <td class="num">${i+1}</td>
+      <td>${esc(r.tripId || '-')}</td>
+      <td><b>${esc(r.vehicle)}</b></td>
+      <td class="col-name">${esc(r.client)}</td>
+      <td class="col-name">${esc(r.branch)}</td>
+      <td class="col-name">${esc(r.foreman)}</td>
+      <td class="col-name">${esc(r.route)}</td>
+      <td class="col-name">${esc(r.finalTouching || '-')}</td>
+      <td class="num">${r.isDelayed ? `<span class="pill late">${esc(r.lateHrs || 'Delayed')}</span>` : '-'}</td>
+      <td class="num">${r.isDelayed ? '<span class="pill late">Delay</span>' : '<span class="pill ok">On-Time</span>'}</td>
+      <td class="col-name">${esc(r.reason || '-')}</td>
+    </tr>
+  `).join('');
+  $('clientRawNote').textContent = items.length > MAX_DD_ROWS
+    ? `Showing first ${MAX_DD_ROWS} of ${items.length} trips (search se aur narrow karein)`
+    : '';
 }
 
 function triggerAnim(el){
@@ -1752,32 +1928,49 @@ document.querySelectorAll('.dd-close').forEach(btn => {
 });
 
 function render(){
-  const statusEl = $('uploadStatus');
-  statusEl.textContent = STATUS_TEXT;
-  statusEl.classList.toggle('err', STATUS_IS_ERR);
+  const trimmedQ = searchQuery.trim();
+  const isFiltered = trimmedQ.length > 0;
+  const rows = isFiltered ? allRows.filter(r => matchesSearch(r, trimmedQ)) : allRows;
 
-  const total = allRows.length;
-  const delayClosedTrips = allRows.filter(r => r.isDelayed);
+  $('clearSearch').classList.toggle('hidden', !isFiltered);
+
+  const statusEl = $('uploadStatus');
+  if(isFiltered){
+    statusEl.textContent = `Showing ${rows.length} of ${allRows.length} closed trips for "${trimmedQ}"`;
+    statusEl.classList.toggle('err', false);
+    statusEl.classList.toggle('filtered', true);
+  } else {
+    statusEl.textContent = STATUS_TEXT;
+    statusEl.classList.toggle('err', STATUS_IS_ERR);
+    statusEl.classList.toggle('filtered', false);
+  }
+
+  const noMatchMsg = isFiltered && allRows.length
+    ? `No trips matched "${esc(trimmedQ)}"`
+    : 'No data uploaded';
+
+  const total = rows.length;
+  const delayClosedTrips = rows.filter(r => r.isDelayed);
   const delayed = delayClosedTrips.length;
   const onTime = total - delayed;
   const overallPerf = pct(onTime, total);
   const overallDelayPct = pct(delayed, total);
 
-  // Status Summary Boxes (Closed & Delay Trip only)
+  // Status Summary Boxes
   $('closedCount').textContent = total;
   $('closedPctPill').textContent = total ? `${overallPerf}% OK` : '0%';
   $('closedFoot').textContent = total
     ? `On-Time: ${onTime} · Delay: ${delayed}`
-    : 'Final Touching Time Mentioned';
+    : (isFiltered ? 'No matching closed trips' : 'Final Touching Time Mentioned');
 
   $('delayClosedCount').textContent = delayed;
   $('delayClosedPctPill').textContent = `${overallDelayPct}%`;
   $('delayClosedSub').textContent = total ? `of ${total} closed trips` : 'of closed trips';
 
-  renderStatusDropdown('closed', 'Trip Closed', allRows, 'No closed trips found');
-  renderStatusDropdown('delay', 'Delay Trips (Closed + Late Hrs)', delayClosedTrips, 'No delayed trips found');
+  renderStatusDropdown('closed', 'Trip Closed', rows, isFiltered ? noMatchMsg : 'No closed trips found');
+  renderStatusDropdown('delay', 'Delay Trips (Closed + Late Hrs)', delayClosedTrips, isFiltered ? noMatchMsg : 'No delayed trips found');
 
-  // Overall Performance (Closed trips only)
+  // Overall Performance
   $('overallTable').innerHTML = total ? `
     <tr>
       <td class="num c-blue" style="font-size:13.5px">${total}</td>
@@ -1787,22 +1980,22 @@ function render(){
       <td class="num c-late">${overallDelayPct}%</td>
       <td class="num">${renderPerfCell(overallPerf)}</td>
     </tr>
-  ` : `<tr><td colspan="6" class="empty-cell">Upar File Update bar se Excel upload karein</td></tr>`;
+  ` : `<tr><td colspan="6" class="empty-cell">${isFiltered && allRows.length ? noMatchMsg : 'Upar File Update bar se Excel upload karein'}</td></tr>`;
 
-  const clients = groupStats(allRows, 'client').sort((a,b) => b.total - a.total);
-  const branches = groupStats(allRows, 'branch').sort((a,b) => b.total - a.total);
-  const foremen = groupStats(allRows, 'foreman').sort((a,b) => b.total - a.total);
-  const vehicles = groupStats(allRows, 'vehicle');
-  const routes = groupStats(allRows, 'route');
+  const clients = groupStats(rows, 'client').sort((a,b) => b.total - a.total);
+  const branches = groupStats(rows, 'branch').sort((a,b) => b.total - a.total);
+  const foremen = groupStats(rows, 'foreman').sort((a,b) => b.total - a.total);
+  const vehicles = groupStats(rows, 'vehicle');
+  const routes = groupStats(rows, 'route');
 
   $('dashClientCount').textContent = clients.length ? `${clients.length} clients` : '';
-  $('dashClientTable').innerHTML = renderPerfRows(clients, 'No client data');
+  $('dashClientTable').innerHTML = renderPerfRows(clients, isFiltered ? noMatchMsg : 'No client data');
 
   $('dashBranchCount').textContent = branches.length ? `Controlling Staff Name · ${branches.length} branches` : 'Controlling Staff Name';
-  $('dashBranchTable').innerHTML = renderPerfRows(branches, 'No branch data');
+  $('dashBranchTable').innerHTML = renderPerfRows(branches, isFiltered ? noMatchMsg : 'No branch data');
 
   $('dashForemanCount').textContent = foremen.length ? `${foremen.length} foremen` : '';
-  $('dashForemanTable').innerHTML = renderPerfRows(foremen, 'No foreman data');
+  $('dashForemanTable').innerHTML = renderPerfRows(foremen, isFiltered ? noMatchMsg : 'No foreman data');
 
   const top5Vehicles = vehicles
     .filter(v => v.delayed > 0)
@@ -1818,7 +2011,7 @@ function render(){
       <td class="num c-late">${v.delayPct}%</td>
       <td class="num">${renderPerfCell(v.perf)}</td>
     </tr>
-  `).join('') || '<tr><td colspan="7" class="empty-cell">No delayed vehicles</td></tr>';
+  `).join('') || `<tr><td colspan="7" class="empty-cell">${isFiltered && allRows.length ? noMatchMsg : 'No delayed vehicles'}</td></tr>`;
 
   const top3Routes = routes
     .filter(r => r.delayed > 0)
@@ -1834,13 +2027,15 @@ function render(){
       <td class="num c-late">${r.delayPct}%</td>
       <td class="num">${renderPerfCell(r.perf)}</td>
     </tr>
-  `).join('') || '<tr><td colspan="7" class="empty-cell">No delayed routes</td></tr>';
+  `).join('') || `<tr><td colspan="7" class="empty-cell">${isFiltered && allRows.length ? noMatchMsg : 'No delayed routes'}</td></tr>`;
 
-  $('clientCount').textContent = `(${clients.length} clients)`;
-  $('clientsTable').innerHTML = renderFullTabRows(clients, 'No data uploaded');
+  // Client Performance Tab: Summary (click row to filter) + Raw Data below
+  $('clientCount').textContent = `(${clients.length} ${clients.length === 1 ? 'client' : 'clients'})`;
+  $('clientsTable').innerHTML = renderFullTabRows(clients, noMatchMsg, true);
+  renderClientRawTable(rows, noMatchMsg);
 
   $('branchCount').textContent = `(Controlling Staff Name · ${branches.length} branches)`;
-  $('branchesTable').innerHTML = renderFullTabRows(branches, 'No data uploaded');
+  $('branchesTable').innerHTML = renderFullTabRows(branches, noMatchMsg);
 
   $('delayCount').textContent = `(${delayClosedTrips.length} delayed trips)`;
   $('delaysTable').innerHTML = delayClosedTrips.slice(0, MAX_DD_ROWS).map(r => `
@@ -1855,16 +2050,50 @@ function render(){
       <td class="num"><span class="pill late">${esc(r.lateHrs || 'Delayed')}</span></td>
       <td class="col-name">${esc(r.reason || '-')}</td>
     </tr>
-  `).join('') || '<tr><td colspan="9" class="empty-cell">No delayed trips</td></tr>';
+  `).join('') || `<tr><td colspan="9" class="empty-cell">${isFiltered && allRows.length ? noMatchMsg : 'No delayed trips'}</td></tr>`;
 
   const allRoutesSorted = [...routes].sort((a,b) => b.total - a.total);
   $('routeCount').textContent = `(${allRoutesSorted.length} routes)`;
-  $('routesTable').innerHTML = renderFullTabRows(allRoutesSorted, 'No data uploaded');
+  $('routesTable').innerHTML = renderFullTabRows(allRoutesSorted, noMatchMsg);
 
   const allVehiclesSorted = [...vehicles].sort((a,b) => b.total - a.total);
   $('vehicleCount').textContent = `(${allVehiclesSorted.length} vehicles)`;
-  $('utilisationTable').innerHTML = renderFullTabRows(allVehiclesSorted, 'No data uploaded');
+  $('utilisationTable').innerHTML = renderFullTabRows(allVehiclesSorted, noMatchMsg);
 }
+
+// Search bar events
+$('globalSearch').addEventListener('input', e => {
+  const val = e.target.value;
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    searchQuery = val;
+    render();
+  }, 80);
+});
+
+$('clearSearch').addEventListener('click', () => {
+  clearTimeout(searchTimer);
+  searchQuery = '';
+  $('globalSearch').value = '';
+  render();
+  $('globalSearch').focus();
+});
+
+// Click any Client Performance row to filter its raw data (click again to clear)
+$('clientsTable').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-client]');
+  if(!tr) return;
+  const name = tr.dataset.client || '';
+  clearTimeout(searchTimer);
+  if(searchQuery.trim().toLowerCase() === name.trim().toLowerCase()){
+    searchQuery = '';
+    $('globalSearch').value = '';
+  } else {
+    searchQuery = name;
+    $('globalSearch').value = name;
+  }
+  render();
+});
 
 const sectionMap = {
   dashboard: 'dashboard',
@@ -1925,4 +2154,4 @@ final_html = (
     .replace("__INITIAL_STATUS_ERR__", status_is_err_json)
 )
 
-components.html(final_html, height=1020, scrolling=True)
+components.html(final_html, height=1100, scrolling=True)
