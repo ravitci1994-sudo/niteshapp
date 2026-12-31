@@ -874,6 +874,24 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
         reverse=True,
     )[:3]
 
+    # Action Plan Summary (Driver/Vehicle based on delay counts)
+    action_rows = []
+    for v in sorted(_group_stats(rows, "vehicle"), key=lambda x: (int(x["delayed"]), int(x["total"])), reverse=True):
+        dl = int(v["delayed"])
+        if dl >= 3:
+            act_status = "Need to Remove"
+            note = "3+ delays — replace / remove driver"
+        elif dl == 2:
+            act_status = "Warning (2 Times)"
+            note = "2 delays — issue final warning"
+        elif dl == 1:
+            act_status = "Watch (1 Delay)"
+            note = "1 delay — counseling & tracking"
+        else:
+            act_status = "Good"
+            note = "No delay — keep up performance"
+        action_rows.append([v["name"], v["total"], v["onTime"], dl, f"{v['delayPct']}%", act_status, note])
+
     try:
         from openpyxl import Workbook
         from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -887,6 +905,7 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
         zebra_fill = PatternFill("solid", fgColor="F8FAFC")
         green_fill = PatternFill("solid", fgColor="DCFCE7")
         red_fill = PatternFill("solid", fgColor="FEE2E2")
+        amber_fill = PatternFill("solid", fgColor="FEF3C7")
         thin_side = Side(style="thin", color="CBD5E1")
         border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
 
@@ -931,12 +950,16 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
                         horizontal="left" if isinstance(val, str) and len(val) > 8 else "center",
                         vertical="center",
                     )
-                    if str(val) == "On-Time":
+                    sval = str(val)
+                    if sval in {"On-Time", "Good"}:
                         c.fill = green_fill
                         c.font = Font(name="Calibri", size=10, bold=True, color="0F7651")
-                    elif str(val) in {"Delay", "Delayed"}:
+                    elif sval in {"Delay", "Delayed", "Need to Remove"}:
                         c.fill = red_fill
                         c.font = Font(name="Calibri", size=10, bold=True, color="B91C1C")
+                    elif sval in {"Warning (2 Times)", "Watch (1 Delay)"}:
+                        c.fill = amber_fill
+                        c.font = Font(name="Calibri", size=10, bold=True, color="92400E")
                 ws.row_dimensions[ri].height = 19
 
             ws.freeze_panes = "A4"
@@ -959,6 +982,11 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
             "Delay_Band_Summary", "Delay Band Breakdown (0-1, 1-2, 2-5, 5-10, 10 Above)",
             ["Delay Band", "Delayed Trips", "% of Delay Trips", "% of Total Closed"],
             band_rows,
+        )
+        write_sheet(
+            "Action_Plan", "Action Plan — Driver/Vehicle Warning & Removal Status",
+            ["Vehicle No / Driver", "Total Trips", "On-Time", "Delay Count", "Delay %", "Action Status", "Recommended Action"],
+            action_rows,
         )
         write_sheet(
             "Delay_Trips_Raw", "Delay Trips Raw Data (Only Delayed)",
@@ -1387,9 +1415,38 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .band-num{font-size:15px;font-weight:800;color:var(--red);line-height:1.2}
 .band-sub{font-size:9px;font-weight:700;color:#64748b}
 
+/* ---------- Action Plan KPI Grid & Policy Banner ---------- */
+.action-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+.action-kpi{
+  text-align:left;font-family:inherit;cursor:pointer;
+  background:rgba(255,255,255,0.82);border:1.5px solid rgba(203,213,225,0.72);
+  border-radius:12px;padding:10px 13px;display:flex;flex-direction:column;gap:3px;
+  transition:transform 0.16s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+.action-kpi:hover{transform:translateY(-2px);background:#fff}
+.action-kpi.ak-remove{border-left:4px solid #dc2626}
+.action-kpi.ak-warn{border-left:4px solid #d97706}
+.action-kpi.ak-watch{border-left:4px solid #2563eb}
+.action-kpi.ak-good{border-left:4px solid #159a68}
+.action-kpi.active.ak-remove{background:rgba(254,226,226,0.9);border-color:#dc2626}
+.action-kpi.active.ak-warn{background:rgba(254,243,199,0.95);border-color:#d97706}
+.action-kpi.active.ak-watch{background:rgba(219,234,254,0.92);border-color:#2563eb}
+.action-kpi.active.ak-good{background:rgba(220,252,231,0.92);border-color:#159a68}
+.ak-title{font-size:11px;font-weight:800;color:#334155}
+.ak-num{font-size:22px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.ak-remove .ak-num{color:#dc2626}
+.ak-warn .ak-num{color:#b45309}
+.ak-watch .ak-num{color:#1d4ed8}
+.ak-good .ak-num{color:#0f7651}
+.ak-sub{font-size:9.5px;font-weight:700;color:#64748b}
+
+.policy-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:13px}
+.policy-list{margin:6px 0 0;padding-left:18px;font-size:11.5px;line-height:1.6;color:#1e293b}
+.policy-list li{margin-bottom:4px}
+
 /* Chart Card Styles */
 .chart-canvas-wrap{
-  position:relative;height:250px;width:100%;
+  position:relative;height:255px;width:100%;
   background:rgba(255,255,255,0.72);border:1px solid rgba(203,213,225,0.5);
   border-radius:10px;padding:8px;
 }
@@ -1463,6 +1520,7 @@ td.col-name, th.col-name{
 .ok{background:rgba(21,154,104,0.14);color:var(--green)}
 .late{background:rgba(229,72,77,0.14);color:var(--red)}
 .amber{background:rgba(217,119,6,0.14);color:var(--amber)}
+.blue{background:rgba(37,99,235,0.13);color:var(--blue)}
 .empty-cell{text-align:center;color:#64748b;padding:15px 10px;font-size:11.5px}
 .dd-note{font-size:10px;color:var(--muted);margin-top:5px;text-align:right}
 .hidden{display:none!important}
@@ -1470,7 +1528,8 @@ td.col-name, th.col-name{
 @media(max-width:1180px){
   .summary-row{grid-template-columns:1fr 1fr}
   .band-box{grid-column:1 / -1}
-  .grid2{grid-template-columns:1fr}
+  .grid2,.policy-grid{grid-template-columns:1fr}
+  .action-grid{grid-template-columns:repeat(2,1fr)}
 }
 @media(max-width:680px){
   .layout{flex-direction:column}
@@ -1492,9 +1551,10 @@ td.col-name, th.col-name{
   .summary-row{grid-template-columns:1fr 1fr;gap:8px}
   .band-box{grid-column:1 / -1}
   .band-pills{grid-template-columns:repeat(3,1fr)}
+  .action-grid{grid-template-columns:repeat(2,1fr);gap:8px}
   .card{padding:11px 10px}
   .df-group{flex:1 1 130px}
-  .chart-canvas-wrap{height:220px}
+  .chart-canvas-wrap{height:225px}
   table{font-size:10.5px}
   td,th{padding:6px 5px}
 }
@@ -1512,6 +1572,7 @@ td.col-name, th.col-name{
     <div class="navitem" data-page="routes"><span class="ico">⇄</span><span>Route Performance</span></div>
     <div class="navitem" data-page="arrivals"><span class="ico">📅</span><span>Arrival Report</span></div>
     <div class="navitem" data-page="charts"><span class="ico">📊</span><span>Charts</span></div>
+    <div class="navitem" data-page="actionplan"><span class="ico">🎯</span><span>Action Plan</span></div>
     <div class="navitem" data-page="utilisation"><span class="ico">🚚</span><span>Vehicle Utilisation</span></div>
   </nav>
 </aside>
@@ -1750,7 +1811,7 @@ td.col-name, th.col-name{
     </div>
   </section>
 
-  <!-- BRANCH PERFORMANCE TAB (Summary + Raw Data Below) -->
+  <!-- BRANCH PERFORMANCE TAB -->
   <section id="branchesSection" class="hidden">
     <div class="card section-gap">
       <h3 class="section-title">
@@ -1877,6 +1938,108 @@ td.col-name, th.col-name{
     <div class="grid2" id="chartsGrid"></div>
   </section>
 
+  <!-- NEW: ACTION PLAN TAB -->
+  <section id="actionPlanSection" class="hidden">
+    <!-- Policy & Performance Improvement Cards -->
+    <div class="policy-grid">
+      <div class="card">
+        <h3 class="section-title"><span>🚨 Driver Delay Escalation Policy</span></h3>
+        <ul class="policy-list">
+          <li><b>1st Delay:</b> Immediate verbal counseling &amp; trip root-cause check (late departure, stoppage, or breakdown).</li>
+          <li><b>2 Delays (Warning — 2 Times):</b> Formal written warning to driver &amp; foreman. Next trip monitored closely via GPS.</li>
+          <li><b>3 or More Delays (Need to Remove):</b> High-risk repeat offender — <b>Need to remove / replace this driver</b> to protect SLA &amp; client score.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 class="section-title"><span>📈 Performance Increase Kaise Hoga</span></h3>
+        <ul class="policy-list">
+          <li><b>Pre-trip Readiness:</b> Departure se 30 min pehle vehicle check, fuel, tyres &amp; driver rest confirm karein.</li>
+          <li><b>Repeat Offender Replacement:</b> 3+ delay wali vehicles/drivers ko immediately backup/verified driver se replace karein.</li>
+          <li><b>Top Delay Routes Focus:</b> Top 3 delay routes par night-halt / mid-route stoppage audits daily track karein.</li>
+          <li><b>Daily Branch &amp; Foreman Review:</b> Har subah Controlling Staff ke saath pichle din ke delays review karke preventive action close karein.</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Clickable Action Summary KPIs -->
+    <div class="action-grid">
+      <button type="button" class="action-kpi ak-remove" data-act="remove">
+        <span class="ak-title">🚫 Need to Remove (3+ Delays)</span>
+        <span class="ak-num" id="actRemoveCnt">0</span>
+        <span class="ak-sub">Click to filter &amp; view raw data</span>
+      </button>
+      <button type="button" class="action-kpi ak-warn" data-act="warn">
+        <span class="ak-title">⚠️ Warning — 2 Times (2 Delays)</span>
+        <span class="ak-num" id="actWarnCnt">0</span>
+        <span class="ak-sub">Click to filter &amp; view raw data</span>
+      </button>
+      <button type="button" class="action-kpi ak-watch" data-act="watch">
+        <span class="ak-title">👀 Watch List (1 Delay)</span>
+        <span class="ak-num" id="actWatchCnt">0</span>
+        <span class="ak-sub">Click to filter &amp; view raw data</span>
+      </button>
+      <button type="button" class="action-kpi ak-good" data-act="good">
+        <span class="ak-title">✅ Good Performance (0 Delay)</span>
+        <span class="ak-num" id="actGoodCnt">0</span>
+        <span class="ak-sub">Click to filter &amp; view raw data</span>
+      </button>
+    </div>
+
+    <!-- Action Plan Summary Table -->
+    <div class="card section-gap">
+      <h3 class="section-title">
+        <span>Driver / Vehicle Action Plan Summary</span>
+        <span class="title-right">
+          <span class="badge-count" id="actionPlanCount"></span>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('actionPlanTbl','Action_Plan_Summary','action_raw')">⬇ Excel</button>
+        </span>
+      </h3>
+      <div class="box-search-wrap">
+        <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="search" class="box-search" id="srch-action-plan" data-tbody="actionPlanTable" placeholder="Search vehicle no, status (Remove / Warning / Good)...">
+      </div>
+      <div class="tablewrap">
+        <table id="actionPlanTbl">
+          <thead>
+            <tr>
+              <th class="num">#</th>
+              <th class="col-name">Vehicle No / Driver</th>
+              <th class="num">Total</th>
+              <th class="num">On-Time</th>
+              <th class="num">Delays</th>
+              <th class="num">Delay %</th>
+              <th class="num">Action Status</th>
+              <th class="col-name">Recommended Action</th>
+            </tr>
+          </thead>
+          <tbody id="actionPlanTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Action Plan Raw Data Table (Filtered on click) -->
+    <div class="card" id="actionRawCard">
+      <h3 class="section-title">
+        <span>Action Plan Raw Data</span>
+        <span class="title-right">
+          <span class="badge-count" id="actionRawCount"></span>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('actionRawTbl','Action_Plan_Raw_Data','action_raw')">⬇ Excel</button>
+        </span>
+      </h3>
+      <div class="box-search-wrap">
+        <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="search" class="box-search" id="srch-action-raw" data-tbody="actionRawTable" placeholder="Search trip ID, vehicle, client, branch, foreman, remarks...">
+      </div>
+      <div class="tablewrap tall">
+        <table id="actionRawTbl">
+          <thead><tr><th class="num">#</th><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th><th class="col-name">Final Touching</th><th class="num">Late Hrs</th><th class="num">Band</th><th class="num">Status</th><th class="col-name">Remarks</th></tr></thead>
+          <tbody id="actionRawTable"></tbody>
+        </table>
+      </div>
+      <div class="dd-note" id="actionRawNote"></div>
+    </div>
+  </section>
+
   <!-- VEHICLE UTILISATION TAB -->
   <section id="utilisationSection" class="card hidden">
     <h3 class="section-title">
@@ -1921,6 +2084,8 @@ allRows.forEach(r => { r.delayBand = normalizeBand(r); });
 
 let selectedClientFilter = '';
 let selectedBranchFilter = '';
+let selectedActionCat = ''; // '', 'remove', 'warn', 'watch', 'good'
+let selectedActionVehicle = '';
 let arrFromDate = '';
 let arrToDate = '';
 let arrSelectedDate = '';
@@ -1929,6 +2094,7 @@ let currentDrawerRows = [];
 let currentDrawerFile = 'Trip_Details';
 let lastClientRawRows = [];
 let lastBranchRawRows = [];
+let lastActionRawRows = [];
 let lastArrivalRows = [];
 let lastTop5VehicleNames = [];
 let lastTop3RouteNames = [];
@@ -1937,6 +2103,50 @@ const chartInstances = {};
 const chartQueries = {};
 const chartRawOpen = {};
 let chartDataCache = {};
+
+// ---------- Built-in Chart.js Data Labels Plugin (shows numbers on ALL charts) ----------
+const valueLabelPlugin = {
+  id: 'valueLabelPlugin',
+  afterDatasetsDraw(chart){
+    const { ctx } = chart;
+    ctx.save();
+    const chartType = chart.config.type;
+
+    chart.data.datasets.forEach((dataset, dsIdx) => {
+      const meta = chart.getDatasetMeta(dsIdx);
+      if(meta.hidden) return;
+
+      if(chartType === 'doughnut'){
+        const total = dataset.data.reduce((a, b) => a + Number(b || 0), 0);
+        meta.data.forEach((arc, i) => {
+          const val = Number(dataset.data[i] || 0);
+          if(val <= 0) return;
+          const pos = arc.tooltipPosition();
+          const p = total ? Math.round((val / total) * 1000) / 10 : 0;
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 12px Inter, Segoe UI, Arial, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`${val}`, pos.x, pos.y - 7);
+          ctx.font = 'bold 10px Inter, Segoe UI, Arial, sans-serif';
+          ctx.fillText(`(${p}%)`, pos.x, pos.y + 8);
+        });
+      } else {
+        meta.data.forEach((bar, i) => {
+          const val = Number(dataset.data[i] || 0);
+          if(val <= 0) return;
+          const pos = bar.tooltipPosition();
+          ctx.fillStyle = '#0f172a';
+          ctx.font = 'bold 10px Inter, Segoe UI, Arial, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(`${val}`, pos.x, bar.y - 3);
+        });
+      }
+    });
+    ctx.restore();
+  }
+};
 
 const $ = id => document.getElementById(id);
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -2014,6 +2224,7 @@ function getReferenceRawRows(scope){
   if(scope === 'arrival') return lastArrivalRows;
   if(scope === 'client_raw') return lastClientRawRows;
   if(scope === 'branch_raw') return lastBranchRawRows;
+  if(scope === 'action_raw') return lastActionRawRows;
   if(scope === 'top5_vehicle'){
     const set = new Set(lastTop5VehicleNames);
     return allRows.filter(r => set.has(r.vehicle));
@@ -2067,7 +2278,7 @@ function downloadCurrentDrawer(){
   exportTwoSheetExcel(summaryAOA, rawRowsToAOA(currentDrawerRows), currentDrawerFile);
 }
 
-// ---------- Send Mail Helper (Branches & Client) ----------
+// ---------- Send Mail Helper ----------
 function sendMailSummary(target){
   if(!allRows.length){
     alert('No data available to include in email.');
@@ -2117,8 +2328,7 @@ function sendMailSummary(target){
   }
 
   const body = lines.join('\n');
-  const mailtoUrl = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  window.open(mailtoUrl, '_blank');
+  window.open(`mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`, '_blank');
 }
 
 function rowMatchesQuery(r, q){
@@ -2339,6 +2549,109 @@ function renderArrivalReport(baseRows, noMatchMsg){
   $('arrivalRawNote').textContent = rawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${rawRows.length} trips` : '';
 }
 
+// ---------- ACTION PLAN TAB (2 Delays Warning, 3+ Delays Need to Remove + Click Raw Data) ----------
+function renderActionPlan(rows, noMatchMsg){
+  const stats = groupStats(rows, 'vehicle')
+    .map(x => {
+      let cat = 'good';
+      let badge = 'Good';
+      let pillCls = 'ok';
+      let rec = 'On-time track — maintain schedule';
+      if(x.delayed >= 3){
+        cat = 'remove';
+        badge = 'Need to Remove';
+        pillCls = 'late';
+        rec = '3+ delays — remove / replace driver';
+      } else if(x.delayed === 2){
+        cat = 'warn';
+        badge = 'Warning (2 Times)';
+        pillCls = 'amber';
+        rec = '2 delays — final warning & GPS tracking';
+      } else if(x.delayed === 1){
+        cat = 'watch';
+        badge = 'Watch (1 Delay)';
+        pillCls = 'blue';
+        rec = '1 delay — counseling & root-cause check';
+      }
+      return { ...x, cat, badge, pillCls, rec };
+    })
+    .sort((a, b) => b.delayed - a.delayed || b.total - a.total);
+
+  const removeList = stats.filter(x => x.cat === 'remove');
+  const warnList = stats.filter(x => x.cat === 'warn');
+  const watchList = stats.filter(x => x.cat === 'watch');
+  const goodList = stats.filter(x => x.cat === 'good');
+
+  $('actRemoveCnt').textContent = removeList.length;
+  $('actWarnCnt').textContent = warnList.length;
+  $('actWatchCnt').textContent = watchList.length;
+  $('actGoodCnt').textContent = goodList.length;
+
+  document.querySelectorAll('.action-kpi').forEach(btn => {
+    btn.classList.toggle('active', selectedActionCat === btn.dataset.act);
+  });
+
+  const shownStats = selectedActionCat ? stats.filter(x => x.cat === selectedActionCat) : stats;
+  $('actionPlanCount').textContent = selectedActionCat
+    ? `(${shownStats.length} drivers/vehicles · filtered)`
+    : `(${shownStats.length} drivers/vehicles)`;
+
+  $('actionPlanTable').innerHTML = shownStats.map((x, i) => {
+    const isSel = selectedActionVehicle && selectedActionVehicle === x.name;
+    return `
+      <tr class="row-clickable${isSel ? ' row-selected' : ''}" data-actveh="${esc(x.name)}" title="Click to view raw trip data">
+        <td class="num">${i + 1}</td>
+        <td class="col-name"><b>${esc(x.name)}</b></td>
+        <td class="num c-blue">${x.total}</td>
+        <td class="num c-ok">${x.onTime}</td>
+        <td class="num c-late"><b>${x.delayed}</b></td>
+        <td class="num c-late">${x.delayPct}%</td>
+        <td class="num"><span class="pill ${x.pillCls}">${x.badge}</span></td>
+        <td class="col-name">${x.rec}</td>
+      </tr>
+    `;
+  }).join('') || `<tr><td colspan="8" class="empty-cell">${noMatchMsg}</td></tr>`;
+
+  let rawRows = rows;
+  if(selectedActionVehicle){
+    rawRows = rows.filter(r => r.vehicle === selectedActionVehicle);
+  } else if(selectedActionCat){
+    const allowed = new Set(shownStats.map(x => x.name));
+    rawRows = rows.filter(r => allowed.has(r.vehicle));
+  }
+  lastActionRawRows = rawRows;
+
+  $('actionRawCount').textContent = selectedActionVehicle
+    ? `(${rawRows.length} trips · ${selectedActionVehicle})`
+    : (selectedActionCat ? `(${rawRows.length} trips · ${selectedActionCat.toUpperCase()})` : `(${rawRows.length} trips)`);
+  $('actionRawTable').innerHTML = renderRawTripRows(rawRows, noMatchMsg);
+  $('actionRawNote').textContent = rawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${rawRows.length} trips` : '';
+}
+
+document.querySelectorAll('.action-kpi').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const cat = btn.dataset.act || '';
+    selectedActionCat = (selectedActionCat === cat) ? '' : cat;
+    selectedActionVehicle = '';
+    renderActionPlan(allRows, 'No data uploaded');
+    applyBoxSearchInput($('srch-action-plan'));
+    applyBoxSearchInput($('srch-action-raw'));
+  });
+});
+
+$('actionPlanTable').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-actveh]');
+  if(!tr) return;
+  const v = tr.dataset.actveh || '';
+  selectedActionVehicle = (selectedActionVehicle === v) ? '' : v;
+  renderActionPlan(allRows, 'No data uploaded');
+  applyBoxSearchInput($('srch-action-plan'));
+  applyBoxSearchInput($('srch-action-raw'));
+  if(selectedActionVehicle){
+    $('actionRawCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+});
+
 // ---------- CHARTS TAB ----------
 const CHART_DEFS = [
   { id: 'overall', title: 'Overall Performance Chart', placeholder: 'Search overall trips only...', type: 'doughnut' },
@@ -2515,7 +2828,8 @@ function renderSingleChart(id){
       options: {
         responsive: true, maintainAspectRatio: false,
         plugins: { legend: { position: 'bottom', labels: { font: { size: 11, weight: 'bold' } } } }
-      }
+      },
+      plugins: [valueLabelPlugin]
     });
   } else if(def.type === 'band'){
     chartInstances[id] = new Chart(canvas, {
@@ -2526,9 +2840,11 @@ function renderSingleChart(id){
       },
       options: {
         responsive: true, maintainAspectRatio: false,
+        layout: { padding: { top: 18 } },
         plugins: { legend: { display: false } },
-        scales: { y: { beginAtZero: true, ticks: { precision: 0, font: { size: 10 } } }, x: { ticks: { font: { size: 10 } } } }
-      }
+        scales: { y: { beginAtZero: true, grace: '15%', ticks: { precision: 0, font: { size: 10 } } }, x: { ticks: { font: { size: 10 } } } }
+      },
+      plugins: [valueLabelPlugin]
     });
   } else {
     chartInstances[id] = new Chart(canvas, {
@@ -2542,12 +2858,14 @@ function renderSingleChart(id){
       },
       options: {
         responsive: true, maintainAspectRatio: false,
+        layout: { padding: { top: 16 } },
         plugins: { legend: { position: 'top', labels: { font: { size: 10.5, weight: 'bold' } } } },
         scales: {
           x: { stacked: false, ticks: { font: { size: 9.5 } } },
-          y: { beginAtZero: true, ticks: { precision: 0, font: { size: 10 } } }
+          y: { beginAtZero: true, grace: '15%', ticks: { precision: 0, font: { size: 10 } } }
         }
-      }
+      },
+      plugins: [valueLabelPlugin]
     });
   }
 }
@@ -2597,7 +2915,6 @@ function render(){
   $('delayClosedPctPill').textContent = `${overallDelayPct}%`;
   $('delayClosedSub').textContent = total ? `of ${total}` : 'of closed';
 
-  // 5 Delay Bands: 0-1, 1-2, 2-5, 5-10, 10 Above (sum matches total delayed)
   const b01 = delayTrips.filter(r => r.delayBand === '0-1 hrs').length;
   const b12 = delayTrips.filter(r => r.delayBand === '1-2 hrs').length;
   const b25 = delayTrips.filter(r => r.delayBand === '2-5 hrs').length;
@@ -2650,7 +2967,6 @@ function render(){
     <tr><td class="num">${i+1}</td><td class="col-name"><b>${esc(r.name)}</b></td><td class="num c-blue">${r.total}</td><td class="num c-ok">${r.onTime}</td><td class="num c-late">${r.delayed}</td><td class="num c-late">${r.delayPct}%</td><td class="num">${renderPerfCell(r.perf)}</td></tr>
   `).join('') || `<tr><td colspan="7" class="empty-cell">${noMatchMsg}</td></tr>`;
 
-  // Client Performance tab: Summary + Raw Data
   const clientRawRows = selectedClientFilter
     ? rows.filter(r => String(r.client || '').trim().toLowerCase() === selectedClientFilter.trim().toLowerCase())
     : rows;
@@ -2664,7 +2980,6 @@ function render(){
   $('clientRawTable').innerHTML = renderRawTripRows(clientRawRows, noMatchMsg);
   $('clientRawNote').textContent = clientRawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${clientRawRows.length} trips` : '';
 
-  // Branch Performance tab: Summary + Raw Data
   const branchRawRows = selectedBranchFilter
     ? rows.filter(r => String(r.branch || '').trim().toLowerCase() === selectedBranchFilter.trim().toLowerCase())
     : rows;
@@ -2695,6 +3010,7 @@ function render(){
   $('routesTable').innerHTML = renderFullTabRows([...routes].sort((a,b) => b.total - a.total), noMatchMsg);
 
   renderArrivalReport(rows, noMatchMsg);
+  renderActionPlan(rows, noMatchMsg);
 
   $('vehicleCount').textContent = `(${vehicles.length})`;
   $('utilisationTable').innerHTML = renderFullTabRows([...vehicles].sort((a,b) => b.total - a.total), noMatchMsg);
@@ -2702,7 +3018,6 @@ function render(){
   applyAllBoxSearches();
 }
 
-// Click client row filters ONLY Client Wise Raw Data
 $('clientsTable').addEventListener('click', e => {
   const tr = e.target.closest('tr[data-client]');
   if(!tr) return;
@@ -2711,7 +3026,6 @@ $('clientsTable').addEventListener('click', e => {
   render();
 });
 
-// Click branch row filters ONLY Branch Wise Raw Data
 $('branchesTable').addEventListener('click', e => {
   const tr = e.target.closest('tr[data-branch]');
   if(!tr) return;
@@ -2720,7 +3034,6 @@ $('branchesTable').addEventListener('click', e => {
   render();
 });
 
-// Arrival Date Filter events
 $('arrFromDate').addEventListener('change', e => { arrFromDate = e.target.value; arrSelectedDate = ''; render(); });
 $('arrToDate').addEventListener('change', e => { arrToDate = e.target.value; arrSelectedDate = ''; render(); });
 $('arrResetBtn').addEventListener('click', () => {
@@ -2744,6 +3057,7 @@ const sectionMap = {
   routes:'routesSection',
   arrivals:'arrivalsSection',
   charts:'chartsSection',
+  actionplan:'actionPlanSection',
   utilisation:'utilisationSection'
 };
 const titleMap = {
@@ -2754,6 +3068,7 @@ const titleMap = {
   routes:'Route Performance',
   arrivals:'Arrival Report',
   charts:'Charts — Performance Overview',
+  actionplan:'Action Plan — Warning & Removal',
   utilisation:'Vehicle Utilisation'
 };
 
