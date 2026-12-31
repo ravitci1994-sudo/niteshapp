@@ -1339,7 +1339,7 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 }
 .section-gap{margin-bottom:13px}
 
-/* ---------- Compact Top Summary + New 5-Band Delay Card ---------- */
+/* ---------- Compact Top Summary + 5-Band Delay Card ---------- */
 .status-outer{margin-bottom:13px;padding:11px 13px}
 .summary-row{display:grid;grid-template-columns:1fr 1fr 2.2fr;gap:10px;align-items:stretch}
 
@@ -1369,16 +1369,16 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .s-toggle{padding:1px 7px;border-radius:999px;background:rgba(15,23,42,0.06);color:#334155;font-size:9.5px;font-weight:800}
 .status-box.open .s-toggle{background:rgba(37,99,235,0.14);color:var(--blue)}
 
-/* Delay Band Card (5 bands: 0-1, 1-2, 2-5, 5-10, 10 Above) */
+/* Delay Band Card (No Heading, Vertically Centered) */
 .band-box{
   background:rgba(255,255,255,0.78);border:1.5px solid rgba(203,213,225,0.65);
   border-left:4px solid var(--amber);border-radius:11px;padding:9px 11px;
-  display:flex;flex-direction:column;justify-content:space-between;gap:6px;
+  display:flex;flex-direction:column;justify-content:center;gap:6px;
 }
 .band-pills{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .band-btn{
   border:1px solid rgba(203,213,225,0.75);background:#fff;border-radius:8px;
-  padding:6px 4px;cursor:pointer;text-align:center;font-family:inherit;
+  padding:8px 4px;cursor:pointer;text-align:center;font-family:inherit;
   transition:all 0.16s ease;
 }
 .band-btn:hover{border-color:rgba(196,62,53,0.5);background:rgba(254,242,242,0.7)}
@@ -1545,9 +1545,6 @@ td.col-name, th.col-name{
         </button>
 
         <div class="band-box">
-          <div class="s-head">
-            <span class="s-title">⏱ Delay Band (0-1, 1-2, 2-5, 5-10, 10 Above)</span>
-          </div>
           <div class="band-pills">
             <button type="button" class="band-btn" data-band="0-1 hrs">
               <span class="band-lbl">0-1 hrs</span>
@@ -1906,6 +1903,21 @@ const STATUS_TEXT = __INITIAL_STATUS_JSON__;
 const STATUS_IS_ERR = __INITIAL_STATUS_ERR__;
 const MAX_DD_ROWS = 1000;
 const BAND_ORDER = ['0-1 hrs', '1-2 hrs', '2-5 hrs', '5-10 hrs', '10 Above'];
+
+function normalizeBand(r){
+  if(!r || !r.isDelayed) return 'On-Time';
+  const b = String(r.delayBand || '').trim();
+  if(b === '< 1 hr' || b === '0-1 hrs') return '0-1 hrs';
+  if(b === 'Above 10 hrs' || b === '10 Above') return '10 Above';
+  if(BAND_ORDER.includes(b)) return b;
+  const h = Number(r.lateHrsFloat || 0);
+  if(h < 1) return '0-1 hrs';
+  if(h < 2) return '1-2 hrs';
+  if(h < 5) return '2-5 hrs';
+  if(h < 10) return '5-10 hrs';
+  return '10 Above';
+}
+allRows.forEach(r => { r.delayBand = normalizeBand(r); });
 
 let selectedClientFilter = '';
 let selectedBranchFilter = '';
@@ -2585,7 +2597,7 @@ function render(){
   $('delayClosedPctPill').textContent = `${overallDelayPct}%`;
   $('delayClosedSub').textContent = total ? `of ${total}` : 'of closed';
 
-  // New 5 Delay Bands: 0-1, 1-2, 2-5, 5-10, 10 Above
+  // 5 Delay Bands: 0-1, 1-2, 2-5, 5-10, 10 Above (sum matches total delayed)
   const b01 = delayTrips.filter(r => r.delayBand === '0-1 hrs').length;
   const b12 = delayTrips.filter(r => r.delayBand === '1-2 hrs').length;
   const b25 = delayTrips.filter(r => r.delayBand === '2-5 hrs').length;
