@@ -388,17 +388,14 @@ def normalize_ft_display(raw_val: object) -> str:
 
 
 def extract_iso_date(ft_str: str) -> str:
-    """Extract YYYY-MM-DD arrival date from Final Touching Reporting Date & Time."""
     s = normalize_ft_display(ft_str)
     if not s:
         return ""
-    # YYYY-MM-DD or YYYY/MM/DD
     m = re.search(r"\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b", s)
     if m:
         y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
         if 1 <= mo <= 12 and 1 <= d <= 31:
             return f"{y:04d}-{mo:02d}-{d:02d}"
-    # DD-MM-YYYY or DD/MM/YYYY
     m = re.search(r"\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})\b", s)
     if m:
         d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
@@ -408,7 +405,6 @@ def extract_iso_date(ft_str: str) -> str:
             d, mo = mo, d
         if 1 <= mo <= 12 and 1 <= d <= 31:
             return f"{y:04d}-{mo:02d}-{d:02d}"
-    # DD-Mon-YYYY
     m = re.search(r"\b(\d{1,2})[-\s](jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[-\s,]+(\d{2,4})\b", s, re.I)
     if m:
         d, mon_s, y = int(m.group(1)), m.group(2).lower(), int(m.group(3))
@@ -417,7 +413,6 @@ def extract_iso_date(ft_str: str) -> str:
         mo = MONTH_MAP.get(mon_s, 0)
         if mo and 1 <= d <= 31:
             return f"{y:04d}-{mo:02d}-{d:02d}"
-    # Mon DD, YYYY
     m = re.search(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+(\d{1,2})[,\s]+(\d{2,4})\b", s, re.I)
     if m:
         mon_s, d, y = m.group(1).lower(), int(m.group(2)), int(m.group(3))
@@ -1216,6 +1211,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 <meta name="theme-color" content="#0d162b">
 <title>Fleet Dashboard</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
 :root{
   --nav:rgba(13,22,43,0.84);
@@ -1288,26 +1284,9 @@ body{
 .top-left{min-width:0;flex:1 1 220px}
 h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .status-msg{font-size:11px;color:var(--green);font-weight:600;margin-top:3px}
-.status-msg.filtered{color:var(--blue)}
 .status-msg.err{color:var(--red)}
 
-.search-wrap{
-  position:relative;display:flex;align-items:center;flex:0 0 290px;max-width:100%;
-  background:rgba(255,255,255,0.82);border:1.5px solid rgba(255,255,255,0.94);
-  border-radius:10px;box-shadow:0 6px 16px -10px rgba(23,35,59,0.2);
-}
-.search-wrap:focus-within{border-color:rgba(37,99,235,0.55);box-shadow:0 0 0 3px rgba(37,99,235,0.14)}
-.search-ico{position:absolute;left:10px;width:14px;height:14px;color:#64748b;pointer-events:none}
-.search-input{
-  width:100%;border:none;background:transparent;outline:none;font-family:inherit;
-  font-size:12px;font-weight:500;color:var(--ink);padding:8px 30px 8px 31px;
-}
-.search-clear{
-  position:absolute;right:7px;width:20px;height:20px;border:none;border-radius:999px;
-  background:rgba(100,116,139,0.16);color:#334155;font-size:13px;font-weight:700;cursor:pointer;
-}
-
-/* ---------- Compact In-Box Search Bar ---------- */
+/* ---------- Compact In-Box Search Bar (Strictly Isolated Per Box) ---------- */
 .box-search-wrap{
   position:relative;display:flex;align-items:center;margin-bottom:8px;
 }
@@ -1324,7 +1303,7 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 
 /* ---------- Arrival Date Filter Bar ---------- */
 .date-filter-bar{
-  display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:13px;
+  display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px;
 }
 .df-group{display:flex;flex-direction:column;gap:4px;min-width:150px}
 .df-label{font-size:10px;font-weight:800;color:#475569;text-transform:uppercase;letter-spacing:0.35px}
@@ -1394,6 +1373,27 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .band-lbl{font-size:9.5px;font-weight:700;color:#475569;display:block;white-space:nowrap}
 .band-num{font-size:15px;font-weight:800;color:var(--red);line-height:1.2}
 .band-sub{font-size:9px;font-weight:700;color:#64748b}
+
+/* Chart Card Styles */
+.chart-canvas-wrap{
+  position:relative;height:250px;width:100%;
+  background:rgba(255,255,255,0.72);border:1px solid rgba(203,213,225,0.5);
+  border-radius:10px;padding:8px;
+}
+.chart-footer{
+  display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:9px;flex-wrap:wrap;
+}
+.raw-toggle-btn{
+  border:1px solid rgba(37,99,235,0.3);background:rgba(239,246,255,0.95);color:var(--blue);
+  border-radius:8px;padding:4.5px 10px;font-size:10.5px;font-weight:800;cursor:pointer;font-family:inherit;
+  transition:all 0.15s ease;
+}
+.raw-toggle-btn:hover{background:#dbeafe}
+.raw-toggle-btn.open{background:var(--blue);color:#fff;border-color:var(--blue)}
+.chart-raw-drawer{
+  margin-top:9px;background:rgba(255,255,255,0.88);border:1px solid rgba(203,213,225,0.7);
+  border-radius:10px;padding:8px;
+}
 
 /* Dropdown Drawer */
 .status-dd{
@@ -1478,13 +1478,12 @@ td.col-name, th.col-name{
   .main{padding:12px 9px 24px}
   .top{flex-direction:column;align-items:stretch;gap:8px;margin-bottom:11px}
   h1{font-size:19px}
-  .search-wrap{flex:none;width:100%}
-  .search-input{font-size:15px}
   .summary-row{grid-template-columns:1fr 1fr;gap:8px}
   .band-box{grid-column:1 / -1}
   .band-pills{grid-template-columns:repeat(2,1fr)}
   .card{padding:11px 10px}
   .df-group{flex:1 1 130px}
+  .chart-canvas-wrap{height:220px}
   table{font-size:10.5px}
   td,th{padding:6px 5px}
 }
@@ -1501,6 +1500,7 @@ td.col-name, th.col-name{
     <div class="navitem" data-page="delays"><span class="ico">⚠</span><span>Delay Report</span></div>
     <div class="navitem" data-page="routes"><span class="ico">⇄</span><span>Route Performance</span></div>
     <div class="navitem" data-page="arrivals"><span class="ico">📅</span><span>Arrival Report</span></div>
+    <div class="navitem" data-page="charts"><span class="ico">📊</span><span>Charts</span></div>
     <div class="navitem" data-page="utilisation"><span class="ico">🚚</span><span>Vehicle Utilisation</span></div>
   </nav>
 </aside>
@@ -1510,11 +1510,6 @@ td.col-name, th.col-name{
     <div class="top-left">
       <h1 id="pageTitle">Dashboard</h1>
       <div id="uploadStatus" class="status-msg"></div>
-    </div>
-    <div class="search-wrap" role="search">
-      <svg class="search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-      <input id="globalSearch" class="search-input" type="search" placeholder="Search client, foreman, branch..." autocomplete="off">
-      <button type="button" id="clearSearch" class="search-clear hidden">×</button>
     </div>
   </div>
 
@@ -1575,7 +1570,7 @@ td.col-name, th.col-name{
         </div>
         <div class="box-search-wrap">
           <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-          <input type="search" class="box-search" id="srch-drawer" data-tbody="drawerBody" placeholder="Search in this table...">
+          <input type="search" class="box-search" id="srch-drawer" data-tbody="drawerBody" placeholder="Search in this table only...">
         </div>
         <div class="tablewrap">
           <table>
@@ -1601,7 +1596,7 @@ td.col-name, th.col-name{
         </h3>
         <div class="box-search-wrap">
           <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-          <input type="search" class="box-search" id="srch-overall" data-tbody="overallTable" placeholder="Search in overall performance...">
+          <input type="search" class="box-search" id="srch-overall" data-tbody="overallTable" placeholder="Search in overall performance only...">
         </div>
         <div class="tablewrap">
           <table id="overallTbl">
@@ -1618,7 +1613,7 @@ td.col-name, th.col-name{
         </h3>
         <div class="box-search-wrap">
           <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-          <input type="search" class="box-search" id="srch-dash-client" data-tbody="dashClientTable" placeholder="Search client name...">
+          <input type="search" class="box-search" id="srch-dash-client" data-tbody="dashClientTable" placeholder="Search client name only...">
         </div>
         <div class="tablewrap">
           <table id="dashClientTbl">
@@ -1637,7 +1632,7 @@ td.col-name, th.col-name{
         </h3>
         <div class="box-search-wrap">
           <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-          <input type="search" class="box-search" id="srch-dash-branch" data-tbody="dashBranchTable" placeholder="Search branch / controlling staff...">
+          <input type="search" class="box-search" id="srch-dash-branch" data-tbody="dashBranchTable" placeholder="Search branch / controlling staff only...">
         </div>
         <div class="tablewrap">
           <table id="dashBranchTbl">
@@ -1654,7 +1649,7 @@ td.col-name, th.col-name{
         </h3>
         <div class="box-search-wrap">
           <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-          <input type="search" class="box-search" id="srch-dash-foreman" data-tbody="dashForemanTable" placeholder="Search foreman name...">
+          <input type="search" class="box-search" id="srch-dash-foreman" data-tbody="dashForemanTable" placeholder="Search foreman name only...">
         </div>
         <div class="tablewrap">
           <table id="dashForemanTbl">
@@ -1673,7 +1668,7 @@ td.col-name, th.col-name{
         </h3>
         <div class="box-search-wrap">
           <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-          <input type="search" class="box-search" id="srch-top-vehicle" data-tbody="topVehicleTable" placeholder="Search vehicle number...">
+          <input type="search" class="box-search" id="srch-top-vehicle" data-tbody="topVehicleTable" placeholder="Search vehicle number only...">
         </div>
         <div class="tablewrap">
           <table id="topVehicleTbl">
@@ -1690,7 +1685,7 @@ td.col-name, th.col-name{
         </h3>
         <div class="box-search-wrap">
           <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-          <input type="search" class="box-search" id="srch-top-route" data-tbody="topRouteTable" placeholder="Search route...">
+          <input type="search" class="box-search" id="srch-top-route" data-tbody="topRouteTable" placeholder="Search route only...">
         </div>
         <div class="tablewrap">
           <table id="topRouteTbl">
@@ -1711,7 +1706,7 @@ td.col-name, th.col-name{
       </h3>
       <div class="box-search-wrap">
         <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-        <input type="search" class="box-search" id="srch-clients" data-tbody="clientsTable" placeholder="Search client...">
+        <input type="search" class="box-search" id="srch-clients" data-tbody="clientsTable" placeholder="Search client only...">
       </div>
       <div class="tablewrap">
         <table id="clientsTbl">
@@ -1723,7 +1718,7 @@ td.col-name, th.col-name{
     <div class="card">
       <h3 class="section-title">
         <span>Client Wise Raw Data</span>
-        <span class="title-right"><span class="badge-count" id="clientRawCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('clientRawTbl','Client_Wise_Raw_Data','all')">⬇ Excel</button></span>
+        <span class="title-right"><span class="badge-count" id="clientRawCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('clientRawTbl','Client_Wise_Raw_Data','client_raw')">⬇ Excel</button></span>
       </h3>
       <div class="box-search-wrap">
         <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
@@ -1747,7 +1742,7 @@ td.col-name, th.col-name{
     </h3>
     <div class="box-search-wrap">
       <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-      <input type="search" class="box-search" id="srch-branches" data-tbody="branchesTable" placeholder="Search branch / controlling staff...">
+      <input type="search" class="box-search" id="srch-branches" data-tbody="branchesTable" placeholder="Search branch / controlling staff only...">
     </div>
     <div class="tablewrap tall">
       <table id="branchesTbl">
@@ -1783,7 +1778,7 @@ td.col-name, th.col-name{
     </h3>
     <div class="box-search-wrap">
       <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-      <input type="search" class="box-search" id="srch-routes" data-tbody="routesTable" placeholder="Search route...">
+      <input type="search" class="box-search" id="srch-routes" data-tbody="routesTable" placeholder="Search route only...">
     </div>
     <div class="tablewrap tall">
       <table id="routesTbl">
@@ -1793,7 +1788,7 @@ td.col-name, th.col-name{
     </div>
   </section>
 
-  <!-- NEW: ARRIVAL REPORT TAB (ABOVE VEHICLE UTILISATION) -->
+  <!-- ARRIVAL REPORT TAB -->
   <section id="arrivalsSection" class="hidden">
     <div class="card section-gap">
       <h3 class="section-title">
@@ -1813,7 +1808,7 @@ td.col-name, th.col-name{
       </div>
       <div class="box-search-wrap">
         <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-        <input type="search" class="box-search" id="srch-arrival-summary" data-tbody="arrivalSummaryTable" placeholder="Search arrival date...">
+        <input type="search" class="box-search" id="srch-arrival-summary" data-tbody="arrivalSummaryTable" placeholder="Search arrival date only...">
       </div>
       <div class="tablewrap">
         <table id="arrivalSummaryTbl">
@@ -1842,6 +1837,11 @@ td.col-name, th.col-name{
     </div>
   </section>
 
+  <!-- NEW: CHARTS TAB (Below Arrival Report) -->
+  <section id="chartsSection" class="hidden">
+    <div class="grid2" id="chartsGrid"></div>
+  </section>
+
   <!-- VEHICLE UTILISATION TAB -->
   <section id="utilisationSection" class="card hidden">
     <h3 class="section-title">
@@ -1850,7 +1850,7 @@ td.col-name, th.col-name{
     </h3>
     <div class="box-search-wrap">
       <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-      <input type="search" class="box-search" id="srch-utilisation" data-tbody="utilisationTable" placeholder="Search vehicle number...">
+      <input type="search" class="box-search" id="srch-utilisation" data-tbody="utilisationTable" placeholder="Search vehicle number only...">
     </div>
     <div class="tablewrap tall">
       <table id="utilisationTbl">
@@ -1868,18 +1868,22 @@ const STATUS_TEXT = __INITIAL_STATUS_JSON__;
 const STATUS_IS_ERR = __INITIAL_STATUS_ERR__;
 const MAX_DD_ROWS = 1000;
 
-let searchQuery = '';
+let selectedClientFilter = '';
 let arrFromDate = '';
 let arrToDate = '';
 let arrSelectedDate = '';
 let activeDrawer = null;
 let currentDrawerRows = [];
 let currentDrawerFile = 'Trip_Details';
-let lastFilteredRows = [];
+let lastClientRawRows = [];
 let lastArrivalRows = [];
 let lastTop5VehicleNames = [];
 let lastTop3RouteNames = [];
-let searchTimer = null;
+
+const chartInstances = {};
+const chartQueries = {};
+const chartRawOpen = {};
+let chartDataCache = {};
 
 const $ = id => document.getElementById(id);
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
@@ -1953,17 +1957,18 @@ function autoColWidths(aoa){
 }
 
 function getReferenceRawRows(scope){
-  if(scope === 'delayed') return lastFilteredRows.filter(r => r.isDelayed);
+  if(scope === 'delayed') return allRows.filter(r => r.isDelayed);
   if(scope === 'arrival') return lastArrivalRows;
+  if(scope === 'client_raw') return lastClientRawRows;
   if(scope === 'top5_vehicle'){
     const set = new Set(lastTop5VehicleNames);
-    return lastFilteredRows.filter(r => set.has(r.vehicle));
+    return allRows.filter(r => set.has(r.vehicle));
   }
   if(scope === 'top3_route'){
     const set = new Set(lastTop3RouteNames);
-    return lastFilteredRows.filter(r => set.has(r.route));
+    return allRows.filter(r => set.has(r.route));
   }
-  return lastFilteredRows;
+  return allRows;
 }
 
 function exportTwoSheetExcel(summaryAOA, rawAOA, baseName){
@@ -2008,11 +2013,11 @@ function downloadCurrentDrawer(){
   exportTwoSheetExcel(summaryAOA, rawRowsToAOA(currentDrawerRows), currentDrawerFile);
 }
 
-function matchesSearch(row, query){
-  const q = String(query || '').trim().toLowerCase();
-  if(!q) return true;
-  const hay = `${row.client || ''} ${row.foreman || ''} ${row.branch || ''}`.toLowerCase();
-  return q.split(/\s+/).filter(Boolean).every(t => hay.includes(t));
+function rowMatchesQuery(r, q){
+  const s = String(q || '').trim().toLowerCase();
+  if(!s) return true;
+  const hay = `${r.tripId||''} ${r.vehicle||''} ${r.client||''} ${r.branch||''} ${r.foreman||''} ${r.route||''} ${r.finalTouching||''} ${r.delayBand||''} ${r.reason||''}`.toLowerCase();
+  return s.split(/\s+/).filter(Boolean).every(t => hay.includes(t));
 }
 
 function applyBoxSearchInput(inputEl){
@@ -2029,11 +2034,15 @@ function applyBoxSearchInput(inputEl){
 }
 
 function applyAllBoxSearches(){
-  document.querySelectorAll('.box-search').forEach(inp => applyBoxSearchInput(inp));
+  document.querySelectorAll('.box-search').forEach(inp => {
+    if(inp.dataset.tbody) applyBoxSearchInput(inp);
+  });
 }
 
 document.querySelectorAll('.box-search').forEach(inp => {
-  inp.addEventListener('input', () => applyBoxSearchInput(inp));
+  if(inp.dataset.tbody){
+    inp.addEventListener('input', () => applyBoxSearchInput(inp));
+  }
 });
 
 function groupStats(rows, key){
@@ -2068,10 +2077,10 @@ function renderPerfRows(items, emptyMsg){
 
 function renderFullTabRows(items, emptyMsg, clickableClient = false){
   if(!items.length) return `<tr><td colspan="7" class="empty-cell">${emptyMsg}</td></tr>`;
-  const activeQ = searchQuery.trim().toLowerCase();
+  const activeSel = selectedClientFilter.trim().toLowerCase();
   return items.map(x => {
-    const isSel = clickableClient && activeQ && activeQ === String(x.name || '').trim().toLowerCase();
-    const attrs = clickableClient ? `class="row-clickable${isSel ? ' row-selected' : ''}" data-client="${esc(x.name)}"` : '';
+    const isSel = clickableClient && activeSel && activeSel === String(x.name || '').trim().toLowerCase();
+    const attrs = clickableClient ? `class="row-clickable${isSel ? ' row-selected' : ''}" data-client="${esc(x.name)}" title="Click to filter raw data below"` : '';
     return `
       <tr ${attrs}>
         <td class="col-name"><b>${esc(x.name)}</b></td>
@@ -2141,6 +2150,7 @@ function updateDrawer(rows){
     $('drawerNote').textContent = items.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${items.length} trips` : '';
   }
   drawer.classList.remove('hidden');
+  applyBoxSearchInput($('srch-drawer'));
 }
 
 function renderArrivalReport(baseRows, noMatchMsg){
@@ -2151,7 +2161,6 @@ function renderArrivalReport(baseRows, noMatchMsg){
     return true;
   });
 
-  // Group by Arrival Date (descending: latest date on top)
   const map = {};
   dateFiltered.forEach(r => {
     const d = getRowArrivalDate(r) || 'Unknown';
@@ -2188,13 +2197,9 @@ function renderArrivalReport(baseRows, noMatchMsg){
   $('arrivalRawCount').textContent = `(${rawRows.length} trips)`;
   $('arrivalRawTable').innerHTML = rawRows.slice(0, MAX_DD_ROWS).map((r, i) => `
     <tr>
-      <td class="num">${i+1}</td>
-      <td>${esc(r.tripId||'-')}</td>
-      <td><b>${esc(r.vehicle)}</b></td>
-      <td class="col-name">${esc(r.client)}</td>
-      <td class="col-name">${esc(r.branch)}</td>
-      <td class="col-name">${esc(r.foreman)}</td>
-      <td class="col-name">${esc(r.route)}</td>
+      <td class="num">${i+1}</td><td>${esc(r.tripId||'-')}</td><td><b>${esc(r.vehicle)}</b></td>
+      <td class="col-name">${esc(r.client)}</td><td class="col-name">${esc(r.branch)}</td>
+      <td class="col-name">${esc(r.foreman)}</td><td class="col-name">${esc(r.route)}</td>
       <td class="col-name">${esc(r.finalTouching||'-')}</td>
       <td class="num">${esc(isoToDisplay(getRowArrivalDate(r)))}</td>
       <td class="num">${r.isDelayed ? `<span class="pill late">${esc(r.lateHrs||'Delayed')}</span>` : '-'}</td>
@@ -2206,11 +2211,246 @@ function renderArrivalReport(baseRows, noMatchMsg){
   $('arrivalRawNote').textContent = rawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${rawRows.length} trips` : '';
 }
 
+// ---------- CHARTS TAB (8 Boxes with Chart + Independent Search + Toggleable Raw Data) ----------
+const CHART_DEFS = [
+  { id: 'overall', title: 'Overall Performance Chart', placeholder: 'Search overall trips only...', type: 'doughnut' },
+  { id: 'delayband', title: 'Delay Band Chart (Only Delay Trips)', placeholder: 'Search delay trips only...', type: 'band' },
+  { id: 'client', title: 'Client Wise Performance Chart', placeholder: 'Search client only...', key: 'client' },
+  { id: 'branch', title: 'Branch Wise Performance Chart', placeholder: 'Search branch / controlling staff only...', key: 'branch' },
+  { id: 'foreman', title: 'Foreman Performance Chart', placeholder: 'Search foreman only...', key: 'foreman' },
+  { id: 'vehicle', title: 'Top 5 Delay Vehicle Chart', placeholder: 'Search vehicle only...', key: 'vehicle', topDelay: 5 },
+  { id: 'route', title: 'Top 3 Delay Route Chart', placeholder: 'Search route only...', key: 'route', topDelay: 3 },
+  { id: 'arrival', title: 'Arrival Date Wise Chart', placeholder: 'Search arrival date/trip only...', type: 'arrival' }
+];
+
+function initChartsDOM(){
+  const grid = $('chartsGrid');
+  if(!grid || grid.dataset.ready) return;
+  grid.dataset.ready = '1';
+  grid.innerHTML = CHART_DEFS.map(def => `
+    <div class="card" id="chart-card-${def.id}">
+      <h3 class="section-title">
+        <span>${def.title}</span>
+        <span class="title-right">
+          <span class="badge-count" id="chart-cnt-${def.id}"></span>
+          <button type="button" class="dl-mini" onclick="downloadChartExcel('${def.id}')">⬇ Excel</button>
+        </span>
+      </h3>
+      <div class="box-search-wrap">
+        <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="search" class="box-search" id="chart-srch-${def.id}" data-chart-id="${def.id}" placeholder="${def.placeholder}">
+      </div>
+      <div class="chart-canvas-wrap">
+        <canvas id="canvas-${def.id}"></canvas>
+      </div>
+      <div class="chart-footer">
+        <span class="badge-count" id="chart-meta-${def.id}"></span>
+        <button type="button" class="raw-toggle-btn" id="raw-btn-${def.id}" onclick="toggleChartRaw('${def.id}')">View Raw Data ▼</button>
+      </div>
+      <div class="chart-raw-drawer hidden" id="chart-raw-${def.id}">
+        <div class="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="num">#</th><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th>
+                <th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th>
+                <th class="col-name">Final Touching</th><th class="num">Late Hrs</th><th class="num">Band</th>
+                <th class="num">Status</th><th class="col-name">Remarks</th>
+              </tr>
+            </thead>
+            <tbody id="chart-tbody-${def.id}"></tbody>
+          </table>
+        </div>
+        <div class="dd-note" id="chart-note-${def.id}"></div>
+      </div>
+    </div>
+  `).join('');
+
+  grid.querySelectorAll('input[data-chart-id]').forEach(inp => {
+    let t = null;
+    inp.addEventListener('input', () => {
+      const id = inp.dataset.chartId;
+      clearTimeout(t);
+      t = setTimeout(() => {
+        chartQueries[id] = inp.value || '';
+        renderSingleChart(id);
+      }, 90);
+    });
+  });
+}
+
+function toggleChartRaw(id){
+  chartRawOpen[id] = !chartRawOpen[id];
+  const drawer = $(`chart-raw-${id}`);
+  const btn = $(`raw-btn-${id}`);
+  if(drawer) drawer.classList.toggle('hidden', !chartRawOpen[id]);
+  if(btn){
+    btn.classList.toggle('open', Boolean(chartRawOpen[id]));
+    btn.textContent = chartRawOpen[id] ? 'Hide Raw Data ▲' : 'View Raw Data ▼';
+  }
+  if(chartRawOpen[id]) renderChartRawRows(id);
+}
+
+function renderChartRawRows(id){
+  const cache = chartDataCache[id] || { rawRows: [] };
+  const rows = cache.rawRows || [];
+  const tbody = $(`chart-tbody-${id}`);
+  const note = $(`chart-note-${id}`);
+  if(!tbody) return;
+  if(!rows.length){
+    tbody.innerHTML = `<tr><td colspan="12" class="empty-cell">No matching trips</td></tr>`;
+    if(note) note.textContent = '';
+    return;
+  }
+  tbody.innerHTML = rows.slice(0, MAX_DD_ROWS).map((r, i) => `
+    <tr>
+      <td class="num">${i+1}</td><td>${esc(r.tripId||'-')}</td><td><b>${esc(r.vehicle)}</b></td>
+      <td class="col-name">${esc(r.client)}</td><td class="col-name">${esc(r.branch)}</td>
+      <td class="col-name">${esc(r.foreman)}</td><td class="col-name">${esc(r.route)}</td>
+      <td class="col-name">${esc(r.finalTouching||'-')}</td>
+      <td class="num">${r.isDelayed ? `<span class="pill late">${esc(r.lateHrs||'Delayed')}</span>` : '-'}</td>
+      <td class="num">${r.isDelayed ? `<span class="pill amber">${esc(r.delayBand)}</span>` : '-'}</td>
+      <td class="num">${r.isDelayed ? '<span class="pill late">Delay</span>' : '<span class="pill ok">On-Time</span>'}</td>
+      <td class="col-name">${esc(r.reason||'-')}</td>
+    </tr>
+  `).join('');
+  if(note) note.textContent = rows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${rows.length} trips` : '';
+}
+
+function downloadChartExcel(id){
+  const cache = chartDataCache[id];
+  if(!cache) return;
+  exportTwoSheetExcel(cache.summaryAOA, rawRowsToAOA(cache.rawRows), `Chart_${id}`);
+}
+
+function renderSingleChart(id){
+  const def = CHART_DEFS.find(d => d.id === id);
+  if(!def) return;
+  const q = chartQueries[id] || '';
+  const filtered = q.trim() ? allRows.filter(r => rowMatchesQuery(r, q)) : allRows;
+
+  let labels = [];
+  let onTimeData = [];
+  let delayData = [];
+  let summaryAOA = [];
+  let rawRows = filtered;
+  let metaText = '';
+
+  if(def.type === 'doughnut'){
+    const delayed = filtered.filter(r => r.isDelayed).length;
+    const onTime = filtered.length - delayed;
+    labels = ['On-Time', 'Delay'];
+    onTimeData = [onTime, delayed];
+    summaryAOA = [['Metric','Trips','Percentage'],['On-Time', onTime, `${pct(onTime, filtered.length)}%`],['Delay', delayed, `${pct(delayed, filtered.length)}%`]];
+    metaText = `Total: ${filtered.length} | Perf: ${pct(onTime, filtered.length)}%`;
+    $(`chart-cnt-${id}`).textContent = `${filtered.length} trips`;
+  } else if(def.type === 'band'){
+    const dRows = filtered.filter(r => r.isDelayed);
+    rawRows = dRows;
+    const bands = ['< 1 hr', '1-2 hrs', '2-5 hrs', '5-10 hrs', 'Above 10 hrs'];
+    labels = bands;
+    delayData = bands.map(b => dRows.filter(r => r.delayBand === b).length);
+    summaryAOA = [['Delay Band','Trips','% of Delay'], ...bands.map((b, i) => [b, delayData[i], `${pct(delayData[i], dRows.length)}%`])];
+    metaText = `Delay Trips: ${dRows.length}`;
+    $(`chart-cnt-${id}`).textContent = `${dRows.length} delays`;
+  } else if(def.type === 'arrival'){
+    const map = {};
+    filtered.forEach(r => {
+      const d = getRowArrivalDate(r) || 'Unknown';
+      if(!map[d]) map[d] = { iso: d, name: isoToDisplay(d), onTime: 0, delayed: 0, total: 0 };
+      map[d].total++;
+      if(r.isDelayed) map[d].delayed++;
+      else map[d].onTime++;
+    });
+    const list = Object.values(map).sort((a, b) => a.iso.localeCompare(b.iso)).slice(-20);
+    labels = list.map(x => x.name);
+    onTimeData = list.map(x => x.onTime);
+    delayData = list.map(x => x.delayed);
+    summaryAOA = [['Arrival Date','Total','On-Time','Delay','Perf %'], ...list.map(x => [x.name, x.total, x.onTime, x.delayed, `${pct(x.onTime, x.total)}%`])];
+    metaText = `${list.length} dates shown`;
+    $(`chart-cnt-${id}`).textContent = `${filtered.length} trips`;
+  } else {
+    let list = groupStats(filtered, def.key);
+    if(def.topDelay){
+      list = list.filter(x => x.delayed > 0).sort((a, b) => b.delayed - a.delayed || b.delayPct - a.delayPct).slice(0, def.topDelay);
+      const nameSet = new Set(list.map(x => x.name));
+      rawRows = filtered.filter(r => nameSet.has(r[def.key]));
+    } else {
+      list = list.sort((a, b) => b.total - a.total).slice(0, 12);
+    }
+    labels = list.map(x => x.name.length > 18 ? x.name.slice(0, 16) + '..' : x.name);
+    onTimeData = list.map(x => x.onTime);
+    delayData = list.map(x => x.delayed);
+    summaryAOA = [['Name','Total','On-Time','Delay','Delay %','Perf %'], ...list.map(x => [x.name, x.total, x.onTime, x.delayed, `${x.delayPct}%`, `${x.perf}%`])];
+    metaText = `${list.length} items shown`;
+    $(`chart-cnt-${id}`).textContent = `${rawRows.length} trips`;
+  }
+
+  chartDataCache[id] = { summaryAOA, rawRows };
+  $(`chart-meta-${id}`).textContent = metaText;
+  if(chartRawOpen[id]) renderChartRawRows(id);
+
+  const canvas = $(`canvas-${id}`);
+  if(!canvas || typeof Chart === 'undefined') return;
+  if(chartInstances[id]){ chartInstances[id].destroy(); }
+
+  if(def.type === 'doughnut'){
+    chartInstances[id] = new Chart(canvas, {
+      type: 'doughnut',
+      data: {
+        labels,
+        datasets: [{ data: onTimeData, backgroundColor: ['#159a68', '#dc2626'], borderWidth: 2, borderColor: '#fff' }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { position: 'bottom', labels: { font: { size: 11, weight: 'bold' } } } }
+      }
+    });
+  } else if(def.type === 'band'){
+    chartInstances[id] = new Chart(canvas, {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{ label: 'Delayed Trips', data: delayData, backgroundColor: ['#f59e0b','#f97316','#ef4444','#dc2626','#991b1b'], borderRadius: 6 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, ticks: { precision: 0, font: { size: 10 } } }, x: { ticks: { font: { size: 10 } } } }
+      }
+    });
+  } else {
+    chartInstances[id] = new Chart(canvas, {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [
+          { label: 'On-Time', data: onTimeData, backgroundColor: '#159a68', borderRadius: 5 },
+          { label: 'Delay', data: delayData, backgroundColor: '#dc2626', borderRadius: 5 }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { position: 'top', labels: { font: { size: 10.5, weight: 'bold' } } } },
+        scales: {
+          x: { stacked: false, ticks: { font: { size: 9.5 } } },
+          y: { beginAtZero: true, ticks: { precision: 0, font: { size: 10 } } }
+        }
+      }
+    });
+  }
+}
+
+function renderAllCharts(){
+  initChartsDOM();
+  CHART_DEFS.forEach(def => renderSingleChart(def.id));
+}
+
 document.querySelectorAll('.status-box').forEach(btn => {
   btn.addEventListener('click', () => {
     const t = btn.dataset.box;
     activeDrawer = (activeDrawer && activeDrawer.type === t) ? null : { type: t };
-    render();
+    updateDrawer(allRows);
   });
 });
 
@@ -2218,29 +2458,19 @@ document.querySelectorAll('.band-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     const b = btn.dataset.band;
     activeDrawer = (activeDrawer && activeDrawer.type === 'band' && activeDrawer.band === b) ? null : { type: 'band', band: b };
-    render();
+    updateDrawer(allRows);
   });
 });
 
-$('drawerCloseBtn').addEventListener('click', () => { activeDrawer = null; render(); });
+$('drawerCloseBtn').addEventListener('click', () => { activeDrawer = null; updateDrawer(allRows); });
 
 function render(){
-  const trimmedQ = searchQuery.trim();
-  const isFiltered = trimmedQ.length > 0;
-  const rows = isFiltered ? allRows.filter(r => matchesSearch(r, trimmedQ)) : allRows;
-  lastFilteredRows = rows;
-
-  $('clearSearch').classList.toggle('hidden', !isFiltered);
   const statusEl = $('uploadStatus');
-  if(isFiltered){
-    statusEl.textContent = `Showing ${rows.length} of ${allRows.length} closed trips for "${trimmedQ}"`;
-    statusEl.className = 'status-msg filtered';
-  } else {
-    statusEl.textContent = STATUS_TEXT;
-    statusEl.className = STATUS_IS_ERR ? 'status-msg err' : 'status-msg';
-  }
+  statusEl.textContent = STATUS_TEXT;
+  statusEl.className = STATUS_IS_ERR ? 'status-msg err' : 'status-msg';
 
-  const noMatchMsg = isFiltered && allRows.length ? `No trips matched "${esc(trimmedQ)}"` : 'No data uploaded';
+  const noMatchMsg = 'No data uploaded';
+  const rows = allRows;
   const total = rows.length;
   const delayTrips = rows.filter(r => r.isDelayed);
   const delayed = delayTrips.length;
@@ -2308,10 +2538,18 @@ function render(){
     <tr><td class="num">${i+1}</td><td class="col-name"><b>${esc(r.name)}</b></td><td class="num c-blue">${r.total}</td><td class="num c-ok">${r.onTime}</td><td class="num c-late">${r.delayed}</td><td class="num c-late">${r.delayPct}%</td><td class="num">${renderPerfCell(r.perf)}</td></tr>
   `).join('') || `<tr><td colspan="7" class="empty-cell">${noMatchMsg}</td></tr>`;
 
+  // Client Performance tab: isolated row-click filter only for Client Raw Data
+  const clientRawRows = selectedClientFilter
+    ? rows.filter(r => String(r.client || '').trim().toLowerCase() === selectedClientFilter.trim().toLowerCase())
+    : rows;
+  lastClientRawRows = clientRawRows;
+
   $('clientCount').textContent = `(${clients.length} clients)`;
   $('clientsTable').innerHTML = renderFullTabRows(clients, noMatchMsg, true);
-  $('clientRawCount').textContent = `(${rows.length} trips)`;
-  $('clientRawTable').innerHTML = rows.slice(0, MAX_DD_ROWS).map((r, i) => `
+  $('clientRawCount').textContent = selectedClientFilter
+    ? `(${clientRawRows.length} trips · ${selectedClientFilter})`
+    : `(${clientRawRows.length} trips)`;
+  $('clientRawTable').innerHTML = clientRawRows.slice(0, MAX_DD_ROWS).map((r, i) => `
     <tr>
       <td class="num">${i+1}</td><td>${esc(r.tripId||'-')}</td><td><b>${esc(r.vehicle)}</b></td>
       <td class="col-name">${esc(r.client)}</td><td class="col-name">${esc(r.branch)}</td>
@@ -2323,7 +2561,7 @@ function render(){
       <td class="col-name">${esc(r.reason||'-')}</td>
     </tr>
   `).join('') || `<tr><td colspan="12" class="empty-cell">${noMatchMsg}</td></tr>`;
-  $('clientRawNote').textContent = rows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${rows.length} trips` : '';
+  $('clientRawNote').textContent = clientRawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${clientRawRows.length} trips` : '';
 
   $('branchCount').textContent = `(Controlling Staff · ${branches.length})`;
   $('branchesTable').innerHTML = renderFullTabRows(branches, noMatchMsg);
@@ -2349,24 +2587,15 @@ function render(){
   $('vehicleCount').textContent = `(${vehicles.length})`;
   $('utilisationTable').innerHTML = renderFullTabRows([...vehicles].sort((a,b) => b.total - a.total), noMatchMsg);
 
-  // Re-apply individual box search bars after every render
   applyAllBoxSearches();
 }
 
-$('globalSearch').addEventListener('input', e => {
-  const val = e.target.value;
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => { searchQuery = val; render(); }, 80);
-});
-$('clearSearch').addEventListener('click', () => {
-  clearTimeout(searchTimer); searchQuery = ''; $('globalSearch').value = ''; render(); $('globalSearch').focus();
-});
+// Click client row filters ONLY Client Wise Raw Data below it
 $('clientsTable').addEventListener('click', e => {
   const tr = e.target.closest('tr[data-client]');
   if(!tr) return;
   const name = tr.dataset.client || '';
-  searchQuery = (searchQuery.trim().toLowerCase() === name.trim().toLowerCase()) ? '' : name;
-  $('globalSearch').value = searchQuery;
+  selectedClientFilter = (selectedClientFilter.trim().toLowerCase() === name.trim().toLowerCase()) ? '' : name;
   render();
 });
 
@@ -2393,6 +2622,7 @@ const sectionMap = {
   delays:'delaysSection',
   routes:'routesSection',
   arrivals:'arrivalsSection',
+  charts:'chartsSection',
   utilisation:'utilisationSection'
 };
 const titleMap = {
@@ -2402,6 +2632,7 @@ const titleMap = {
   delays:'Delay Report',
   routes:'Route Performance',
   arrivals:'Arrival Report',
+  charts:'Charts — Performance Overview',
   utilisation:'Vehicle Utilisation'
 };
 
@@ -2414,6 +2645,9 @@ document.querySelectorAll('.navitem[data-page]').forEach(el => el.addEventListen
   target.classList.remove('hidden');
   target.classList.remove('page-animate'); void target.offsetWidth; target.classList.add('page-animate');
   $('pageTitle').textContent = titleMap[page] || 'Dashboard';
+  if(page === 'charts'){
+    setTimeout(renderAllCharts, 40);
+  }
 }));
 
 render();
@@ -2429,4 +2663,4 @@ final_html = (
     .replace("__INITIAL_STATUS_ERR__", status_is_err_json)
 )
 
-components.html(final_html, height=1100, scrolling=True)
+components.html(final_html, height=1120, scrolling=True)
