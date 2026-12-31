@@ -179,9 +179,11 @@ MONTH_MAP = {
     "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
 }
 
+DELAY_BAND_ORDER = ["0-1 hrs", "1-2 hrs", "2-5 hrs", "5-10 hrs", "10 Above"]
+
 DATA_DIR = os.path.dirname(os.path.abspath(__file__))
-SCHEMA_VERSION = 7
-SHARED_BACKUP_PATH = os.path.join(tempfile.gettempdir(), "fleet_dashboard_niteshapp_state_v7.json")
+SCHEMA_VERSION = 8
+SHARED_BACKUP_PATH = os.path.join(tempfile.gettempdir(), "fleet_dashboard_niteshapp_state_v8.json")
 STATE_LOCK = threading.Lock()
 
 
@@ -362,14 +364,14 @@ def get_delay_band(late_hours: float) -> str:
     if late_hours <= 0:
         return "On-Time"
     if late_hours < 1:
-        return "< 1 hr"
+        return "0-1 hrs"
     if late_hours < 2:
         return "1-2 hrs"
     if late_hours < 5:
         return "2-5 hrs"
     if late_hours < 10:
         return "5-10 hrs"
-    return "Above 10 hrs"
+    return "10 Above"
 
 
 def normalize_ft_display(raw_val: object) -> str:
@@ -852,9 +854,8 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
     delayed = len(delayed_rows)
     on_time = total - delayed
 
-    band_order = ["< 1 hr", "1-2 hrs", "2-5 hrs", "5-10 hrs", "Above 10 hrs"]
     band_rows = []
-    for b in band_order:
+    for b in DELAY_BAND_ORDER:
         cnt = sum(1 for r in delayed_rows if r.get("delayBand") == b)
         band_rows.append([b, cnt, f"{_pct(cnt, delayed)}%", f"{_pct(cnt, total)}%"])
 
@@ -955,7 +956,7 @@ def build_professional_excel(rows: List[Dict[str, object]]) -> Tuple[bytes, str,
             [[total, on_time, f"{_pct(on_time, total)}%", delayed, f"{_pct(delayed, total)}%", f"{_pct(on_time, total)}%"]],
         )
         write_sheet(
-            "Delay_Band_Summary", "Delay Band Breakdown (Hours)",
+            "Delay_Band_Summary", "Delay Band Breakdown (0-1, 1-2, 2-5, 5-10, 10 Above)",
             ["Delay Band", "Delayed Trips", "% of Delay Trips", "% of Total Closed"],
             band_rows,
         )
@@ -1282,17 +1283,31 @@ body{
 .main{flex:1;min-width:0;padding:18px 22px 28px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .top-left{min-width:0;flex:1 1 220px}
+.top-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .status-msg{font-size:11px;color:var(--green);font-weight:600;margin-top:3px}
 .status-msg.err{color:var(--red)}
 
+/* ---------- Send Mail Buttons ---------- */
+.mail-btn{
+  border:none;border-radius:9px;padding:7.5px 13px;font-family:inherit;
+  font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;
+  display:inline-flex;align-items:center;gap:6px;transition:transform 0.16s ease, box-shadow 0.18s ease;
+}
+.mail-btn:hover{transform:translateY(-1px)}
+.mail-btn:active{transform:scale(0.97)}
+.mail-branch{
+  background:linear-gradient(135deg,#2563eb,#0284c7);color:#fff;
+  box-shadow:0 6px 14px -8px rgba(37,99,235,0.55);
+}
+.mail-client{
+  background:linear-gradient(135deg,#7c3aed,#4f46e5);color:#fff;
+  box-shadow:0 6px 14px -8px rgba(124,58,237,0.55);
+}
+
 /* ---------- Compact In-Box Search Bar (Strictly Isolated Per Box) ---------- */
-.box-search-wrap{
-  position:relative;display:flex;align-items:center;margin-bottom:8px;
-}
-.box-search-ico{
-  position:absolute;left:9px;width:12px;height:12px;color:#64748b;pointer-events:none;
-}
+.box-search-wrap{position:relative;display:flex;align-items:center;margin-bottom:8px}
+.box-search-ico{position:absolute;left:9px;width:12px;height:12px;color:#64748b;pointer-events:none}
 .box-search{
   width:100%;border:1px solid rgba(203,213,225,0.85);background:rgba(255,255,255,0.88);
   border-radius:8px;padding:5.5px 10px 5.5px 27px;font-family:inherit;font-size:11px;
@@ -1302,9 +1317,7 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .box-search::placeholder{color:#8a99ad}
 
 /* ---------- Arrival Date Filter Bar ---------- */
-.date-filter-bar{
-  display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px;
-}
+.date-filter-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px}
 .df-group{display:flex;flex-direction:column;gap:4px;min-width:150px}
 .df-label{font-size:10px;font-weight:800;color:#475569;text-transform:uppercase;letter-spacing:0.35px}
 .df-input{
@@ -1326,9 +1339,9 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 }
 .section-gap{margin-bottom:13px}
 
-/* ---------- Compact Top Summary + Delay Band Card ---------- */
+/* ---------- Compact Top Summary + New 5-Band Delay Card ---------- */
 .status-outer{margin-bottom:13px;padding:11px 13px}
-.summary-row{display:grid;grid-template-columns:1fr 1fr 1.8fr;gap:10px;align-items:stretch}
+.summary-row{display:grid;grid-template-columns:1fr 1fr 2.2fr;gap:10px;align-items:stretch}
 
 .status-box{
   width:100%;text-align:left;font-family:inherit;cursor:pointer;
@@ -1356,16 +1369,16 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .s-toggle{padding:1px 7px;border-radius:999px;background:rgba(15,23,42,0.06);color:#334155;font-size:9.5px;font-weight:800}
 .status-box.open .s-toggle{background:rgba(37,99,235,0.14);color:var(--blue)}
 
-/* Delay Band Card */
+/* Delay Band Card (5 bands: 0-1, 1-2, 2-5, 5-10, 10 Above) */
 .band-box{
   background:rgba(255,255,255,0.78);border:1.5px solid rgba(203,213,225,0.65);
   border-left:4px solid var(--amber);border-radius:11px;padding:9px 11px;
   display:flex;flex-direction:column;justify-content:space-between;gap:6px;
 }
-.band-pills{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.band-pills{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .band-btn{
   border:1px solid rgba(203,213,225,0.75);background:#fff;border-radius:8px;
-  padding:6px 5px;cursor:pointer;text-align:center;font-family:inherit;
+  padding:6px 4px;cursor:pointer;text-align:center;font-family:inherit;
   transition:all 0.16s ease;
 }
 .band-btn:hover{border-color:rgba(196,62,53,0.5);background:rgba(254,242,242,0.7)}
@@ -1380,13 +1393,10 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
   background:rgba(255,255,255,0.72);border:1px solid rgba(203,213,225,0.5);
   border-radius:10px;padding:8px;
 }
-.chart-footer{
-  display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:9px;flex-wrap:wrap;
-}
+.chart-footer{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:9px;flex-wrap:wrap}
 .raw-toggle-btn{
   border:1px solid rgba(37,99,235,0.3);background:rgba(239,246,255,0.95);color:var(--blue);
   border-radius:8px;padding:4.5px 10px;font-size:10.5px;font-weight:800;cursor:pointer;font-family:inherit;
-  transition:all 0.15s ease;
 }
 .raw-toggle-btn:hover{background:#dbeafe}
 .raw-toggle-btn.open{background:var(--blue);color:#fff;border-color:var(--blue)}
@@ -1408,11 +1418,10 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
   border-radius:7px;padding:3px 9px;font-size:10.5px;font-weight:700;cursor:pointer;font-family:inherit;
 }
 
-/* Per-box Download button */
 .dl-mini{
   border:1px solid rgba(15,118,81,0.3);background:rgba(236,253,245,0.95);color:var(--green);
   border-radius:7px;padding:3px 8px;font-size:10px;font-weight:800;cursor:pointer;
-  font-family:inherit;white-space:nowrap;transition:background 0.15s ease;
+  font-family:inherit;white-space:nowrap;
 }
 .dl-mini:hover{background:#d1fae5}
 
@@ -1458,7 +1467,7 @@ td.col-name, th.col-name{
 .dd-note{font-size:10px;color:var(--muted);margin-top:5px;text-align:right}
 .hidden{display:none!important}
 
-@media(max-width:1120px){
+@media(max-width:1180px){
   .summary-row{grid-template-columns:1fr 1fr}
   .band-box{grid-column:1 / -1}
   .grid2{grid-template-columns:1fr}
@@ -1477,10 +1486,12 @@ td.col-name, th.col-name{
 
   .main{padding:12px 9px 24px}
   .top{flex-direction:column;align-items:stretch;gap:8px;margin-bottom:11px}
+  .top-actions{width:100%}
+  .mail-btn{flex:1;justify-content:center;font-size:11px;padding:8px 10px}
   h1{font-size:19px}
   .summary-row{grid-template-columns:1fr 1fr;gap:8px}
   .band-box{grid-column:1 / -1}
-  .band-pills{grid-template-columns:repeat(2,1fr)}
+  .band-pills{grid-template-columns:repeat(3,1fr)}
   .card{padding:11px 10px}
   .df-group{flex:1 1 130px}
   .chart-canvas-wrap{height:220px}
@@ -1511,6 +1522,10 @@ td.col-name, th.col-name{
       <h1 id="pageTitle">Dashboard</h1>
       <div id="uploadStatus" class="status-msg"></div>
     </div>
+    <div class="top-actions">
+      <button type="button" class="mail-btn mail-branch" onclick="sendMailSummary('branch')">✉ Send mail Branches</button>
+      <button type="button" class="mail-btn mail-client" onclick="sendMailSummary('client')">✉ Send mail to Client</button>
+    </div>
   </div>
 
   <!-- MAIN DASHBOARD -->
@@ -1531,10 +1546,14 @@ td.col-name, th.col-name{
 
         <div class="band-box">
           <div class="s-head">
-            <span class="s-title">⏱ Delay Band (Only Delay Trips)</span>
-            <span class="badge-count" id="under1Note"></span>
+            <span class="s-title">⏱ Delay Band (0-1, 1-2, 2-5, 5-10, 10 Above)</span>
           </div>
           <div class="band-pills">
+            <button type="button" class="band-btn" data-band="0-1 hrs">
+              <span class="band-lbl">0-1 hrs</span>
+              <span class="band-num" id="b-0-1">0</span>
+              <span class="band-sub" id="bp-0-1">0%</span>
+            </button>
             <button type="button" class="band-btn" data-band="1-2 hrs">
               <span class="band-lbl">1-2 hrs</span>
               <span class="band-num" id="b-1-2">0</span>
@@ -1550,8 +1569,8 @@ td.col-name, th.col-name{
               <span class="band-num" id="b-5-10">0</span>
               <span class="band-sub" id="bp-5-10">0%</span>
             </button>
-            <button type="button" class="band-btn" data-band="Above 10 hrs">
-              <span class="band-lbl">Above 10 hrs</span>
+            <button type="button" class="band-btn" data-band="10 Above">
+              <span class="band-lbl">10 Above</span>
               <span class="band-num" id="b-10p">0</span>
               <span class="band-sub" id="bp-10p">0%</span>
             </button>
@@ -1734,21 +1753,40 @@ td.col-name, th.col-name{
     </div>
   </section>
 
-  <!-- BRANCH PERFORMANCE TAB -->
-  <section id="branchesSection" class="card hidden">
-    <h3 class="section-title">
-      <span>Branch Performance</span>
-      <span class="title-right"><span class="badge-count" id="branchCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('branchesTbl','Branch_Performance','all')">⬇ Excel</button></span>
-    </h3>
-    <div class="box-search-wrap">
-      <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-      <input type="search" class="box-search" id="srch-branches" data-tbody="branchesTable" placeholder="Search branch / controlling staff only...">
+  <!-- BRANCH PERFORMANCE TAB (Summary + Raw Data Below) -->
+  <section id="branchesSection" class="hidden">
+    <div class="card section-gap">
+      <h3 class="section-title">
+        <span>Branch Performance</span>
+        <span class="title-right"><span class="badge-count" id="branchCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('branchesTbl','Branch_Performance','all')">⬇ Excel</button></span>
+      </h3>
+      <div class="box-search-wrap">
+        <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="search" class="box-search" id="srch-branches" data-tbody="branchesTable" placeholder="Search branch / controlling staff only...">
+      </div>
+      <div class="tablewrap">
+        <table id="branchesTbl">
+          <thead><tr><th class="col-name">Branch</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
+          <tbody id="branchesTable"></tbody>
+        </table>
+      </div>
     </div>
-    <div class="tablewrap tall">
-      <table id="branchesTbl">
-        <thead><tr><th class="col-name">Branch</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
-        <tbody id="branchesTable"></tbody>
-      </table>
+    <div class="card">
+      <h3 class="section-title">
+        <span>Branch Wise Raw Data</span>
+        <span class="title-right"><span class="badge-count" id="branchRawCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('branchRawTbl','Branch_Wise_Raw_Data','branch_raw')">⬇ Excel</button></span>
+      </h3>
+      <div class="box-search-wrap">
+        <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="search" class="box-search" id="srch-branch-raw" data-tbody="branchRawTable" placeholder="Search trip ID, vehicle, client, branch, foreman, route...">
+      </div>
+      <div class="tablewrap tall">
+        <table id="branchRawTbl">
+          <thead><tr><th class="num">#</th><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th><th class="col-name">Final Touching</th><th class="num">Late Hrs</th><th class="num">Band</th><th class="num">Status</th><th class="col-name">Remarks</th></tr></thead>
+          <tbody id="branchRawTable"></tbody>
+        </table>
+      </div>
+      <div class="dd-note" id="branchRawNote"></div>
     </div>
   </section>
 
@@ -1837,7 +1875,7 @@ td.col-name, th.col-name{
     </div>
   </section>
 
-  <!-- NEW: CHARTS TAB (Below Arrival Report) -->
+  <!-- CHARTS TAB -->
   <section id="chartsSection" class="hidden">
     <div class="grid2" id="chartsGrid"></div>
   </section>
@@ -1867,8 +1905,10 @@ const allRows = __INITIAL_ROWS_JSON__.filter(r => r.isClosed);
 const STATUS_TEXT = __INITIAL_STATUS_JSON__;
 const STATUS_IS_ERR = __INITIAL_STATUS_ERR__;
 const MAX_DD_ROWS = 1000;
+const BAND_ORDER = ['0-1 hrs', '1-2 hrs', '2-5 hrs', '5-10 hrs', '10 Above'];
 
 let selectedClientFilter = '';
+let selectedBranchFilter = '';
 let arrFromDate = '';
 let arrToDate = '';
 let arrSelectedDate = '';
@@ -1876,6 +1916,7 @@ let activeDrawer = null;
 let currentDrawerRows = [];
 let currentDrawerFile = 'Trip_Details';
 let lastClientRawRows = [];
+let lastBranchRawRows = [];
 let lastArrivalRows = [];
 let lastTop5VehicleNames = [];
 let lastTop3RouteNames = [];
@@ -1960,6 +2001,7 @@ function getReferenceRawRows(scope){
   if(scope === 'delayed') return allRows.filter(r => r.isDelayed);
   if(scope === 'arrival') return lastArrivalRows;
   if(scope === 'client_raw') return lastClientRawRows;
+  if(scope === 'branch_raw') return lastBranchRawRows;
   if(scope === 'top5_vehicle'){
     const set = new Set(lastTop5VehicleNames);
     return allRows.filter(r => set.has(r.vehicle));
@@ -2011,6 +2053,60 @@ function downloadCurrentDrawer(){
   if(!currentDrawerRows.length) return;
   const summaryAOA = [[$('drawerTitle').textContent, `Total Trips: ${currentDrawerRows.length}`]];
   exportTwoSheetExcel(summaryAOA, rawRowsToAOA(currentDrawerRows), currentDrawerFile);
+}
+
+// ---------- Send Mail Helper (Branches & Client) ----------
+function sendMailSummary(target){
+  if(!allRows.length){
+    alert('No data available to include in email.');
+    return;
+  }
+  const total = allRows.length;
+  const delayTrips = allRows.filter(r => r.isDelayed);
+  const delayed = delayTrips.length;
+  const onTime = total - delayed;
+  const perf = pct(onTime, total);
+
+  let subject = '';
+  let lines = [];
+
+  if(target === 'branch'){
+    subject = `Fleet Branch Performance Summary — ${total} Closed Trips (${perf}% On-Time)`;
+    const stats = groupStats(allRows, 'branch').sort((a,b) => b.delayed - a.delayed || b.total - a.total);
+    lines = [
+      'Dear Branch Team,',
+      '',
+      'Please find below the latest Branch-wise (Controlling Staff) Trip Performance summary:',
+      `Overall: Total=${total} | On-Time=${onTime} (${perf}%) | Delay=${delayed} (${pct(delayed, total)}%)`,
+      '',
+      'Branch | Total | On-Time | Delay | Delay % | Perf %',
+      '----------------------------------------------------',
+      ...stats.map(x => `${x.name} | ${x.total} | ${x.onTime} | ${x.delayed} | ${x.delayPct}% | ${x.perf}%`),
+      '',
+      'Regards,',
+      'Fleet Operations Team'
+    ];
+  } else {
+    subject = `Fleet Client Performance Update — ${total} Closed Trips (${perf}% On-Time)`;
+    const stats = groupStats(allRows, 'client').sort((a,b) => b.total - a.total);
+    lines = [
+      'Dear Client Team,',
+      '',
+      'Please find below the latest Client-wise Trip Performance summary:',
+      `Overall: Total=${total} | On-Time=${onTime} (${perf}%) | Delay=${delayed} (${pct(delayed, total)}%)`,
+      '',
+      'Client | Total | On-Time | Delay | Delay % | Perf %',
+      '----------------------------------------------------',
+      ...stats.map(x => `${x.name} | ${x.total} | ${x.onTime} | ${x.delayed} | ${x.delayPct}% | ${x.perf}%`),
+      '',
+      'Regards,',
+      'Fleet Operations Team'
+    ];
+  }
+
+  const body = lines.join('\n');
+  const mailtoUrl = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  window.open(mailtoUrl, '_blank');
 }
 
 function rowMatchesQuery(r, q){
@@ -2075,12 +2171,16 @@ function renderPerfRows(items, emptyMsg){
   `).join('');
 }
 
-function renderFullTabRows(items, emptyMsg, clickableClient = false){
+function renderFullTabRows(items, emptyMsg, filterKind = ''){
   if(!items.length) return `<tr><td colspan="7" class="empty-cell">${emptyMsg}</td></tr>`;
-  const activeSel = selectedClientFilter.trim().toLowerCase();
+  const activeSel = filterKind === 'client'
+    ? selectedClientFilter.trim().toLowerCase()
+    : (filterKind === 'branch' ? selectedBranchFilter.trim().toLowerCase() : '');
   return items.map(x => {
-    const isSel = clickableClient && activeSel && activeSel === String(x.name || '').trim().toLowerCase();
-    const attrs = clickableClient ? `class="row-clickable${isSel ? ' row-selected' : ''}" data-client="${esc(x.name)}" title="Click to filter raw data below"` : '';
+    const isSel = filterKind && activeSel && activeSel === String(x.name || '').trim().toLowerCase();
+    const attrs = filterKind
+      ? `class="row-clickable${isSel ? ' row-selected' : ''}" data-${filterKind}="${esc(x.name)}" title="Click to filter raw data below"`
+      : '';
     return `
       <tr ${attrs}>
         <td class="col-name"><b>${esc(x.name)}</b></td>
@@ -2093,6 +2193,22 @@ function renderFullTabRows(items, emptyMsg, clickableClient = false){
       </tr>
     `;
   }).join('');
+}
+
+function renderRawTripRows(rows, emptyMsg){
+  if(!rows.length) return `<tr><td colspan="12" class="empty-cell">${emptyMsg}</td></tr>`;
+  return rows.slice(0, MAX_DD_ROWS).map((r, i) => `
+    <tr>
+      <td class="num">${i+1}</td><td>${esc(r.tripId||'-')}</td><td><b>${esc(r.vehicle)}</b></td>
+      <td class="col-name">${esc(r.client)}</td><td class="col-name">${esc(r.branch)}</td>
+      <td class="col-name">${esc(r.foreman)}</td><td class="col-name">${esc(r.route)}</td>
+      <td class="col-name">${esc(r.finalTouching||'-')}</td>
+      <td class="num">${r.isDelayed ? `<span class="pill late">${esc(r.lateHrs||'Delayed')}</span>` : '-'}</td>
+      <td class="num">${r.isDelayed ? `<span class="pill amber">${esc(r.delayBand)}</span>` : '-'}</td>
+      <td class="num">${r.isDelayed ? '<span class="pill late">Delay</span>' : '<span class="pill ok">On-Time</span>'}</td>
+      <td class="col-name">${esc(r.reason||'-')}</td>
+    </tr>
+  `).join('');
 }
 
 function updateDrawer(rows){
@@ -2211,10 +2327,10 @@ function renderArrivalReport(baseRows, noMatchMsg){
   $('arrivalRawNote').textContent = rawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${rawRows.length} trips` : '';
 }
 
-// ---------- CHARTS TAB (8 Boxes with Chart + Independent Search + Toggleable Raw Data) ----------
+// ---------- CHARTS TAB ----------
 const CHART_DEFS = [
   { id: 'overall', title: 'Overall Performance Chart', placeholder: 'Search overall trips only...', type: 'doughnut' },
-  { id: 'delayband', title: 'Delay Band Chart (Only Delay Trips)', placeholder: 'Search delay trips only...', type: 'band' },
+  { id: 'delayband', title: 'Delay Band Chart (0-1, 1-2, 2-5, 5-10, 10 Above)', placeholder: 'Search delay trips only...', type: 'band' },
   { id: 'client', title: 'Client Wise Performance Chart', placeholder: 'Search client only...', key: 'client' },
   { id: 'branch', title: 'Branch Wise Performance Chart', placeholder: 'Search branch / controlling staff only...', key: 'branch' },
   { id: 'foreman', title: 'Foreman Performance Chart', placeholder: 'Search foreman only...', key: 'foreman' },
@@ -2297,23 +2413,7 @@ function renderChartRawRows(id){
   const tbody = $(`chart-tbody-${id}`);
   const note = $(`chart-note-${id}`);
   if(!tbody) return;
-  if(!rows.length){
-    tbody.innerHTML = `<tr><td colspan="12" class="empty-cell">No matching trips</td></tr>`;
-    if(note) note.textContent = '';
-    return;
-  }
-  tbody.innerHTML = rows.slice(0, MAX_DD_ROWS).map((r, i) => `
-    <tr>
-      <td class="num">${i+1}</td><td>${esc(r.tripId||'-')}</td><td><b>${esc(r.vehicle)}</b></td>
-      <td class="col-name">${esc(r.client)}</td><td class="col-name">${esc(r.branch)}</td>
-      <td class="col-name">${esc(r.foreman)}</td><td class="col-name">${esc(r.route)}</td>
-      <td class="col-name">${esc(r.finalTouching||'-')}</td>
-      <td class="num">${r.isDelayed ? `<span class="pill late">${esc(r.lateHrs||'Delayed')}</span>` : '-'}</td>
-      <td class="num">${r.isDelayed ? `<span class="pill amber">${esc(r.delayBand)}</span>` : '-'}</td>
-      <td class="num">${r.isDelayed ? '<span class="pill late">Delay</span>' : '<span class="pill ok">On-Time</span>'}</td>
-      <td class="col-name">${esc(r.reason||'-')}</td>
-    </tr>
-  `).join('');
+  tbody.innerHTML = renderRawTripRows(rows, 'No matching trips');
   if(note) note.textContent = rows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${rows.length} trips` : '';
 }
 
@@ -2347,10 +2447,9 @@ function renderSingleChart(id){
   } else if(def.type === 'band'){
     const dRows = filtered.filter(r => r.isDelayed);
     rawRows = dRows;
-    const bands = ['< 1 hr', '1-2 hrs', '2-5 hrs', '5-10 hrs', 'Above 10 hrs'];
-    labels = bands;
-    delayData = bands.map(b => dRows.filter(r => r.delayBand === b).length);
-    summaryAOA = [['Delay Band','Trips','% of Delay'], ...bands.map((b, i) => [b, delayData[i], `${pct(delayData[i], dRows.length)}%`])];
+    labels = BAND_ORDER;
+    delayData = BAND_ORDER.map(b => dRows.filter(r => r.delayBand === b).length);
+    summaryAOA = [['Delay Band','Trips','% of Delay'], ...BAND_ORDER.map((b, i) => [b, delayData[i], `${pct(delayData[i], dRows.length)}%`])];
     metaText = `Delay Trips: ${dRows.length}`;
     $(`chart-cnt-${id}`).textContent = `${dRows.length} delays`;
   } else if(def.type === 'arrival'){
@@ -2392,7 +2491,7 @@ function renderSingleChart(id){
 
   const canvas = $(`canvas-${id}`);
   if(!canvas || typeof Chart === 'undefined') return;
-  if(chartInstances[id]){ chartInstances[id].destroy(); }
+  if(chartInstances[id]) chartInstances[id].destroy();
 
   if(def.type === 'doughnut'){
     chartInstances[id] = new Chart(canvas, {
@@ -2486,17 +2585,18 @@ function render(){
   $('delayClosedPctPill').textContent = `${overallDelayPct}%`;
   $('delayClosedSub').textContent = total ? `of ${total}` : 'of closed';
 
+  // New 5 Delay Bands: 0-1, 1-2, 2-5, 5-10, 10 Above
+  const b01 = delayTrips.filter(r => r.delayBand === '0-1 hrs').length;
   const b12 = delayTrips.filter(r => r.delayBand === '1-2 hrs').length;
   const b25 = delayTrips.filter(r => r.delayBand === '2-5 hrs').length;
   const b510 = delayTrips.filter(r => r.delayBand === '5-10 hrs').length;
-  const b10p = delayTrips.filter(r => r.delayBand === 'Above 10 hrs').length;
-  const bLt1 = delayTrips.filter(r => r.delayBand === '< 1 hr').length;
+  const b10p = delayTrips.filter(r => r.delayBand === '10 Above').length;
 
+  $('b-0-1').textContent = b01; $('bp-0-1').textContent = `${pct(b01, delayed)}%`;
   $('b-1-2').textContent = b12; $('bp-1-2').textContent = `${pct(b12, delayed)}%`;
   $('b-2-5').textContent = b25; $('bp-2-5').textContent = `${pct(b25, delayed)}%`;
   $('b-5-10').textContent = b510; $('bp-5-10').textContent = `${pct(b510, delayed)}%`;
   $('b-10p').textContent = b10p; $('bp-10p').textContent = `${pct(b10p, delayed)}%`;
-  $('under1Note').textContent = bLt1 ? `<1 hr: ${bLt1}` : '';
 
   updateDrawer(rows);
 
@@ -2538,33 +2638,33 @@ function render(){
     <tr><td class="num">${i+1}</td><td class="col-name"><b>${esc(r.name)}</b></td><td class="num c-blue">${r.total}</td><td class="num c-ok">${r.onTime}</td><td class="num c-late">${r.delayed}</td><td class="num c-late">${r.delayPct}%</td><td class="num">${renderPerfCell(r.perf)}</td></tr>
   `).join('') || `<tr><td colspan="7" class="empty-cell">${noMatchMsg}</td></tr>`;
 
-  // Client Performance tab: isolated row-click filter only for Client Raw Data
+  // Client Performance tab: Summary + Raw Data
   const clientRawRows = selectedClientFilter
     ? rows.filter(r => String(r.client || '').trim().toLowerCase() === selectedClientFilter.trim().toLowerCase())
     : rows;
   lastClientRawRows = clientRawRows;
 
   $('clientCount').textContent = `(${clients.length} clients)`;
-  $('clientsTable').innerHTML = renderFullTabRows(clients, noMatchMsg, true);
+  $('clientsTable').innerHTML = renderFullTabRows(clients, noMatchMsg, 'client');
   $('clientRawCount').textContent = selectedClientFilter
     ? `(${clientRawRows.length} trips · ${selectedClientFilter})`
     : `(${clientRawRows.length} trips)`;
-  $('clientRawTable').innerHTML = clientRawRows.slice(0, MAX_DD_ROWS).map((r, i) => `
-    <tr>
-      <td class="num">${i+1}</td><td>${esc(r.tripId||'-')}</td><td><b>${esc(r.vehicle)}</b></td>
-      <td class="col-name">${esc(r.client)}</td><td class="col-name">${esc(r.branch)}</td>
-      <td class="col-name">${esc(r.foreman)}</td><td class="col-name">${esc(r.route)}</td>
-      <td class="col-name">${esc(r.finalTouching||'-')}</td>
-      <td class="num">${r.isDelayed ? `<span class="pill late">${esc(r.lateHrs||'Delayed')}</span>` : '-'}</td>
-      <td class="num">${r.isDelayed ? `<span class="pill amber">${esc(r.delayBand)}</span>` : '-'}</td>
-      <td class="num">${r.isDelayed ? '<span class="pill late">Delay</span>' : '<span class="pill ok">On-Time</span>'}</td>
-      <td class="col-name">${esc(r.reason||'-')}</td>
-    </tr>
-  `).join('') || `<tr><td colspan="12" class="empty-cell">${noMatchMsg}</td></tr>`;
+  $('clientRawTable').innerHTML = renderRawTripRows(clientRawRows, noMatchMsg);
   $('clientRawNote').textContent = clientRawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${clientRawRows.length} trips` : '';
 
+  // Branch Performance tab: Summary + Raw Data
+  const branchRawRows = selectedBranchFilter
+    ? rows.filter(r => String(r.branch || '').trim().toLowerCase() === selectedBranchFilter.trim().toLowerCase())
+    : rows;
+  lastBranchRawRows = branchRawRows;
+
   $('branchCount').textContent = `(Controlling Staff · ${branches.length})`;
-  $('branchesTable').innerHTML = renderFullTabRows(branches, noMatchMsg);
+  $('branchesTable').innerHTML = renderFullTabRows(branches, noMatchMsg, 'branch');
+  $('branchRawCount').textContent = selectedBranchFilter
+    ? `(${branchRawRows.length} trips · ${selectedBranchFilter})`
+    : `(${branchRawRows.length} trips)`;
+  $('branchRawTable').innerHTML = renderRawTripRows(branchRawRows, noMatchMsg);
+  $('branchRawNote').textContent = branchRawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${branchRawRows.length} trips` : '';
 
   $('delayCount').textContent = `(${delayTrips.length} delayed trips)`;
   $('delaysTable').innerHTML = delayTrips.slice(0, MAX_DD_ROWS).map(r => `
@@ -2590,12 +2690,21 @@ function render(){
   applyAllBoxSearches();
 }
 
-// Click client row filters ONLY Client Wise Raw Data below it
+// Click client row filters ONLY Client Wise Raw Data
 $('clientsTable').addEventListener('click', e => {
   const tr = e.target.closest('tr[data-client]');
   if(!tr) return;
   const name = tr.dataset.client || '';
   selectedClientFilter = (selectedClientFilter.trim().toLowerCase() === name.trim().toLowerCase()) ? '' : name;
+  render();
+});
+
+// Click branch row filters ONLY Branch Wise Raw Data
+$('branchesTable').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-branch]');
+  if(!tr) return;
+  const name = tr.dataset.branch || '';
+  selectedBranchFilter = (selectedBranchFilter.trim().toLowerCase() === name.trim().toLowerCase()) ? '' : name;
   render();
 });
 
