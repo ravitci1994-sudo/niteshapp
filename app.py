@@ -2700,6 +2700,12 @@ td.col-name, th.col-name{
       </h3>
       <div class="date-filter-bar">
         <div class="df-group">
+          <label class="df-label" for="briefBranchFilter">Branch Filter (सीनियर मेंटर गाइड)</label>
+          <select id="briefBranchFilter" class="df-input">
+            <option value="">सभी ब्रांच (All Branches)</option>
+          </select>
+        </div>
+        <div class="df-group">
           <label class="df-label" for="briefFromDate">From Date</label>
           <input type="date" id="briefFromDate" class="df-input">
         </div>
@@ -2707,7 +2713,7 @@ td.col-name, th.col-name{
           <label class="df-label" for="briefToDate">Top / To Date</label>
           <input type="date" id="briefToDate" class="df-input">
         </div>
-        <button type="button" id="briefResetBtn" class="df-reset">सभी तिथियां / रीसेट</button>
+        <button type="button" id="briefResetBtn" class="df-reset">सभी फ़िल्टर रीसेट</button>
       </div>
       <div class="voice-toolbar">
         <div class="voice-btns">
@@ -4412,12 +4418,25 @@ function updateEscalationAlertUI(){
 
 let briefFromDate = '';
 let briefToDate = '';
+let briefBranchFilter = '';
 let mediaRecorderRef = null;
 let audioChunksRef = [];
 
 function renderDailyBrief(){
   if(!$('briefScriptBox')) return;
+
+  // Populate Branch dropdown
+  const bfSel = $('briefBranchFilter');
+  if(bfSel){
+    const prevB = briefBranchFilter;
+    const bList = [...new Set(allRows.map(r => r.branch || 'Unknown'))].sort();
+    bfSel.innerHTML = '<option value="">सभी ब्रांच (All Branches)</option>' + bList.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+    bfSel.value = bList.includes(prevB) ? prevB : '';
+    briefBranchFilter = bfSel.value;
+  }
+
   const filtered = allRows.filter(r => {
+    if(briefBranchFilter && (r.branch || 'Unknown') !== briefBranchFilter) return false;
     const d = getRowArrivalDate(r);
     if(briefFromDate && (!d || d < briefFromDate)) return false;
     if(briefToDate && (!d || d > briefToDate)) return false;
@@ -4425,7 +4444,8 @@ function renderDailyBrief(){
   });
 
   const total = filtered.length;
-  const delayed = filtered.filter(r => r.isDelayed).length;
+  const delayRows = filtered.filter(r => r.isDelayed);
+  const delayed = delayRows.length;
   const onTime = total - delayed;
   const perf = pct(onTime, total);
 
@@ -4434,8 +4454,13 @@ function renderDailyBrief(){
   const rStats = groupStats(filtered, 'route').sort((a,b) => b.delayed - a.delayed || b.total - a.total);
   const dStats = buildVehicleKmStats(filtered).sort((a,b) => b.delayed - a.delayed || b.coveredKm - a.coveredKm);
 
+  const breakdownCnt = delayRows.filter(r => ['Breakdown','Tyre'].includes(r.aiReason || classifyOneWord(r.reason))).length;
+  const driverIssueCnt = delayRows.filter(r => ['Sleep','NoResponse','LateStart'].includes(r.aiReason || classifyOneWord(r.reason))).length;
+  const holdTrafficCnt = delayRows.filter(r => ['Hold','Traffic','Touching'].includes(r.aiReason || classifyOneWord(r.reason))).length;
+
   if($('briefTripCount')){
-    $('briefTripCount').textContent = `(${total} ट्रिप · समय पर ${perf}%)`;
+    const bTag = briefBranchFilter ? ` · ${briefBranchFilter}` : ' · All Branches';
+    $('briefTripCount').textContent = `(${total} ट्रिप · समय पर ${perf}%${bTag})`;
   }
 
   $('briefBranchTable').innerHTML = bStats.map(x => `
@@ -4447,29 +4472,31 @@ function renderDailyBrief(){
   `).join('') || `<tr><td colspan="5" class="empty-cell">कोई डेटा नहीं</td></tr>`;
 
   $('briefDriverTable').innerHTML = dStats.slice(0, 25).map(x => `
-    <tr><td class="col-name"><b>${esc(x.name)}</b></td><td class="num c-blue">${x.total}</td><td class="num c-late">${x.delayed}</td><td class="num c-ok">${fmtKm(x.coveredKm)}</td><td class="num">${x.delayed >= 3 ? '<span class="pill late">बदलाव / ब्लैकलिस्ट</span>' : (x.delayed === 2 ? '<span class="pill amber">चेतावनी</span>' : '<span class="pill ok">सामान्य</span>')}</td></tr>
+    <tr><td class="col-name"><b>${esc(x.name)}</b></td><td class="num c-blue">${x.total}</td><td class="num c-late">${x.delayed}</td><td class="num c-ok">${fmtKm(x.coveredKm)}</td><td class="num">${x.delayed >= 3 ? '<span class="pill late">बदलें / ब्लैकलिस्ट</span>' : (x.delayed === 2 ? '<span class="pill amber">चेतावनी</span>' : '<span class="pill ok">ठीक है</span>')}</td></tr>
   `).join('') || `<tr><td colspan="5" class="empty-cell">कोई डेटा नहीं</td></tr>`;
 
   $('briefRouteTable').innerHTML = rStats.slice(0, 25).map(x => `
     <tr><td class="col-name"><b>${esc(x.name)}</b></td><td class="num c-blue">${x.total}</td><td class="num c-ok">${x.onTime}</td><td class="num c-late">${x.delayed}</td><td class="num">${renderPerfCell(x.perf)}</td></tr>
   `).join('') || `<tr><td colspan="5" class="empty-cell">कोई डेटा नहीं</td></tr>`;
 
-  const topBranch = bStats[0] ? `${bStats[0].name} (${bStats[0].delayed} विलंब)` : 'कोई नहीं';
-  const topClient = cStats[0] ? `${cStats[0].name} (${cStats[0].perf}% प्रदर्शन)` : 'कोई नहीं';
-  const topDriver = dStats[0] ? `${dStats[0].name} (${dStats[0].delayed} विलंब)` : 'कोई नहीं';
-  const topRoute = rStats[0] ? `${rStats[0].name} (${rStats[0].delayed} विलंब)` : 'कोई नहीं';
-
+  const scopeName = briefBranchFilter ? `${briefBranchFilter} ब्रांच` : 'सभी ब्रांच';
+  const topBranch = bStats[0] ? `${bStats[0].name} (${bStats[0].delayed} लेट, ${bStats[0].perf}% टाइम पर)` : 'कोई नहीं';
+  const topClient = cStats[0] ? `${cStats[0].name} (${cStats[0].perf}% टाइम पर, ${cStats[0].delayed} लेट)` : 'कोई नहीं';
+  const topDriver = dStats[0] && dStats[0].delayed > 0 ? `${dStats[0].name} (${dStats[0].delayed} बार लेट)` : 'कोई नहीं';
+  const topRoute = rStats[0] && rStats[0].delayed > 0 ? `${rStats[0].name} (${rStats[0].delayed} बार लेट)` : 'कोई नहीं';
   const dateRangeTxt = (briefFromDate || briefToDate)
     ? `${briefFromDate || 'शुरुआत'} से ${briefToDate || 'आज'} तक`
-    : 'सभी उपलब्ध तिथियां';
+    : 'पूरे डेटा';
 
   const script = [
-    `दैनिक समीक्षा ब्रीफ (${dateRangeTxt}): कुल ${total} बंद ट्रिप, ${onTime} समय पर यानी ${perf}% प्रदर्शन, और ${delayed} ट्रिप में विलंब।`,
-    `शाखा समीक्षा: सबसे अधिक विलंब ${topBranch} में दर्ज हुआ है।`,
-    `ग्राहक समीक्षा: प्रमुख ग्राहक ${topClient} है।`,
-    `चालक समीक्षा: ध्यान देने योग्य वाहन ${topDriver} है।`,
-    `मार्ग समीक्षा: सबसे अधिक प्रभावित मार्ग ${topRoute} है।`,
-    `अनुरोध: 3 अनुस्मारकों के बाद भी चालक न बदलने पर स्पष्टीकरण दें, ब्लैकलिस्ट प्रक्रिया पूरी करें और प्लेसमेंट से पहले वाहन का निरीक्षण करें।`
+    `नमस्ते टीम, मैं आपका सीनियर मेंटर बोल रहा हूँ। आज हम ${scopeName} के ${dateRangeTxt} के डेटा को अच्छे से समझते हैं।`,
+    `कुल ${total} गाड़ियां क्लोज़ हुई हैं, जिसमें से ${onTime} टाइम पर पहुँचीं (${perf}% परफॉर्मेंस) और ${delayed} गाड़ियां लेट हुईं।`,
+    `सबसे पहले ध्यान दें: ${topBranch} में सबसे ज़्यादा देरी आई है। क्लाइंट की बात करें तो ${topClient} पर हमें तुरंत फोकस करना होगा।`,
+    `ड्राइवर साइड पर ${topDriver} और रूट साइड पर ${topRoute} पर सबसे ज़्यादा दिक्कत दिख रही है।`,
+    `कारण समझें: ${breakdownCnt} ट्रिप ब्रेकडाउन या टायर की वजह से लेट हुईं, ${driverIssueCnt} ट्रिप नींद, कॉल न उठाने या लेट स्टार्ट से, और ${holdTrafficCnt} ट्रिप होल्ड या ट्रैफिक की वजह से।`,
+    `अब मेरा साफ़ सुझाव — ब्रेकडाउन कम करने के लिए गाड़ी प्लेसमेंट से पहले उसका पूरा चेकअप जरूर करवाएं: टायर, हवा, ब्रेक, बैटरी, कूलेंट और फ्यूल चेक किए बिना कोई गाड़ी रवाना न हो।`,
+    `ड्राइवर को निकलने से पहले पूरा रूट अच्छे से गाइड करें — कहाँ टोल है, कहाँ नो-एंट्री लगती है, और कहाँ रुकना है।`,
+    `जिस ड्राइवर की 3 या उससे ज़्यादा बार देरी हुई है, उस पर बार-बार रिमाइंडर देने के बजाय तुरंत बदलें या ब्लैकलिस्ट करें। रोज़ सुबह 10 मिनट इस डेटा को देखकर काम करेंगे तो परफॉर्मेंस अपने आप ऊपर जाएगी।`
   ].join('\n');
   $('briefScriptBox').value = script;
 }
@@ -4610,8 +4637,10 @@ document.querySelectorAll('.navitem[data-page]').forEach(el => el.addEventListen
 }));
 $('briefFromDate')?.addEventListener('change', e => { briefFromDate = e.target.value; renderDailyBrief(); });
 $('briefToDate')?.addEventListener('change', e => { briefToDate = e.target.value; renderDailyBrief(); });
+$('briefBranchFilter')?.addEventListener('change', e => { briefBranchFilter = e.target.value; renderDailyBrief(); });
 $('briefResetBtn')?.addEventListener('click', () => {
-  briefFromDate = ''; briefToDate = '';
+  briefBranchFilter = ''; briefFromDate = ''; briefToDate = '';
+  if($('briefBranchFilter')) $('briefBranchFilter').value = '';
   if($('briefFromDate')) $('briefFromDate').value = '';
   if($('briefToDate')) $('briefToDate').value = '';
   renderDailyBrief();
