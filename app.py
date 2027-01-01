@@ -3125,9 +3125,14 @@ function formatAOAForWhatsApp(aoa, title){
 }
 
 function shareTableWhatsApp(tableId, title){
+  const el = $(tableId);
   const msg = formatAOAForWhatsApp(tableToAOA(tableId), title);
   if(!msg){ alert('No data available in this box to share on WhatsApp.'); return; }
-  openWhatsAppText(msg);
+  if(el){
+    captureElementPngDataURL(el);
+  }
+  const withNote = msg + '\n\n(Table screenshot PNG auto-downloaded — attach it in WhatsApp)';
+  openWhatsAppText(withNote);
 }
 
 function shareChartWhatsApp(chartId){
@@ -3336,7 +3341,8 @@ function shareEscalationAlert(channel){
   if(channel === 'mail'){
     openMailText(`अत्यावश्यक एस्केलेशन: चालक प्रतिस्थापन एवं प्रदर्शन कार्ययोजना — ${branchTitle}`, msg, 'escalationAlertCard');
   } else {
-    openWhatsAppText(msg);
+    if($('escalationAlertCard')) captureElementPngDataURL($('escalationAlertCard'));
+    openWhatsAppText(msg + '\n\n(Alert screenshot PNG auto-downloaded — attach it in WhatsApp)');
   }
 }
 
@@ -4543,7 +4549,9 @@ function renderDailyBrief(){
     : 'पूरे डेटा';
 
   const script = [
-    `सुन भाई, मैं तेरा बड़ा भाई और मेंटर बोल रहा हूँ। आज हम ${scopeName} के ${dateRangeTxt} का डेटा एक साथ देखते हैं।`,
+    (briefBranchFilter
+      ? `Hello ${briefBranchFilter}, आज हम आपकी ब्रांच के ${dateRangeTxt} का पूरा रिपोर्ट एक साथ देखते हैं।`
+      : `Hello Team, आज हम सभी ब्रांच के ${dateRangeTxt} का पूरा रिपोर्ट एक साथ देखते हैं।`),
     `कुल ${total} गाड़ियां क्लोज़ हुई हैं, जिसमें से ${onTime} टाइम पर पहुँचीं (${perf}% परफॉर्मेंस) और ${delayed} गाड़ियां लेट हुईं।`,
     `सबसे पहले ध्यान दें: ${topBranch} में सबसे ज़्यादा देरी आई है। क्लाइंट की बात करें तो ${topClient} पर हमें तुरंत फोकस करना होगा।`,
     `ड्राइवर साइड पर ${topDriver} और रूट साइड पर ${topRoute} पर सबसे ज़्यादा दिक्कत दिख रही है।`,
