@@ -3,6 +3,7 @@ import io
 import json
 import os
 import re
+import requests
 import tempfile
 import threading
 import xml.etree.ElementTree as ET
@@ -328,6 +329,58 @@ def send_gmail_with_screenshot(
         return True, f"Sent via Gmail ({sender}) to {', '.join(recipients)}"
     except Exception as exc:
         return False, f"Gmail send failed: {exc}"
+
+
+
+
+def get_elevenlabs_config() -> Tuple[str, str, str]:
+    api_key = ""
+    voice_id = ""
+    model_id = "eleven_multilingual_v2"
+    try:
+        el = st.secrets.get("elevenlabs", {})
+        api_key = str(el.get("api_key") or "").strip()
+        voice_id = str(el.get("voice_id") or "").strip()
+        model_id = str(el.get("model_id") or model_id).strip()
+    except Exception:
+        pass
+    if not api_key:
+        api_key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
+    if not voice_id:
+        voice_id = os.environ.get("ELEVENLABS_VOICE_ID", "").strip()
+    return api_key, voice_id, model_id
+
+
+def generate_elevenlabs_audio_b64(text: str) -> Tuple[str, str]:
+    api_key, voice_id, model_id = get_elevenlabs_config()
+    if not api_key or not voice_id:
+        return "", "fallback"
+    txt = str(text or "").strip()
+    if not txt:
+        return "", "fallback"
+    try:
+        url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
+        headers = {
+            "xi-api-key": api_key,
+            "Content-Type": "application/json",
+            "Accept": "audio/mpeg",
+        }
+        payload = {
+            "text": txt[:2500],
+            "model_id": model_id,
+            "voice_settings": {
+                "stability": 0.45,
+                "similarity_boost": 0.80,
+                "style": 0.25,
+                "use_speaker_boost": True,
+            },
+        }
+        resp = requests.post(url, json=payload, headers=headers, timeout=30)
+        if resp.status_code == 200 and resp.content:
+            return base64.b64encode(resp.content).decode("ascii"), "elevenlabs"
+        return "", f"error:{resp.status_code}"
+    except Exception as exc:
+        return "", f"error:{exc}"
 
 
 def classify_one_word_reason(remark: str) -> str:
@@ -2717,7 +2770,7 @@ td.col-name, th.col-name{
       </div>
       <div class="voice-toolbar">
         <div class="voice-btns">
-          <button type="button" class="v-btn primary" onclick="speakDailyBrief()">🔊 बोलकर सुनाएं (Hindi)</button>
+          <button type="button" class="v-btn primary" onclick="speakDailyBrief()">🔊 Bunty / Hindi Voice से सुनाएं</button>
           <button type="button" class="v-btn stop" onclick="stopDailyBriefSpeech()">⏹ रोकें</button>
           <button type="button" class="v-btn" onclick="recordAndSendBriefVoiceWhatsApp()">🎤 वॉइस नोट रिकॉर्ड व व्हाट्सएप भेजें</button>
           <button type="button" class="v-btn" onclick="copyDailyBriefText()">📋 स्क्रिप्ट कॉपी करें</button>
@@ -2725,6 +2778,7 @@ td.col-name, th.col-name{
         <span class="v-status" id="briefVoiceStatus">तैयार — बोलकर सुनने या वॉइस नोट भेजने के लिए क्लिक करें</span>
       </div>
       <textarea id="briefScriptBox" class="brief-script-box" readonly></textarea>
+      <audio id="briefElevenAudio" controls style="width:100%;margin-top:8px;display:none;"></audio>
     </div>
 
     <div class="grid2">
@@ -4501,9 +4555,23 @@ function renderDailyBrief(){
   $('briefScriptBox').value = script;
 }
 
+const ELEVENLABS_AUDIO_B64 = "__ELEVENLABS_AUDIO_B64__";
+
 function speakDailyBrief(){
   const txt = $('briefScriptBox') ? $('briefScriptBox').value : '';
   if(!txt){ return; }
+  const audioEl = $('briefElevenAudio');
+  if(ELEVENLABS_AUDIO_B64 && audioEl){
+    try{
+      if('speechSynthesis' in window) window.speechSynthesis.cancel();
+      audioEl.src = 'data:audio/mpeg;base64,' + ELEVENLABS_AUDIO_B64;
+      audioEl.style.display = 'block';
+      audioEl.play();
+      $('briefVoiceStatus').textContent = '🔊 Bunty (ElevenLabs) वॉइस चल रही है...';
+      audioEl.onended = () => { $('briefVoiceStatus').textContent = '✅ ब्रीफ पूर्ण हुआ।'; };
+      return;
+    } catch(e){}
+  }
   if(!('speechSynthesis' in window)){
     $('briefVoiceStatus').textContent = 'ब्राउज़र में स्पीच सपोर्ट उपलब्ध नहीं है।';
     return;
@@ -4512,7 +4580,7 @@ function speakDailyBrief(){
   const utter = new SpeechSynthesisUtterance(txt);
   utter.lang = 'hi-IN';
   utter.rate = 0.96;
-  utter.onstart = () => { $('briefVoiceStatus').textContent = '🔊 ब्रीफ बोला जा रहा है...'; };
+  utter.onstart = () => { $('briefVoiceStatus').textContent = '🔊 ब्रीफ बोला जा रहा है (Browser Hindi fallback)...'; };
   utter.onend = () => { $('briefVoiceStatus').textContent = '✅ ब्रीफ पूर्ण हुआ।'; };
   utter.onerror = () => { $('briefVoiceStatus').textContent = '⚠️ वॉइस प्लेबैक में समस्या आई।'; };
   window.speechSynthesis.speak(utter);
@@ -4520,6 +4588,8 @@ function speakDailyBrief(){
 
 function stopDailyBriefSpeech(){
   if('speechSynthesis' in window) window.speechSynthesis.cancel();
+  const audioEl = $('briefElevenAudio');
+  if(audioEl){ audioEl.pause(); audioEl.currentTime = 0; }
   $('briefVoiceStatus').textContent = '⏹ रोक दिया गया।';
 }
 
@@ -4652,6 +4722,14 @@ render();
 </html>
 """
 
+brief_summary_for_voice = (
+    f"नमस्ते टीम, मैं बंटी बोल रहा हूँ। {len(rows_to_render)} बंद ट्रिप का डेटा लोड है। "
+    "ब्रेकडाउन कम करने के लिए गाड़ी प्लेसमेंट से पहले पूरा चेकअप कराएं, ड्राइवर को रूट अच्छे से गाइड करें, "
+    "और 3 या उससे ज़्यादा विलंब वाले ड्राइवर को तुरंत बदलें या ब्लैकलिस्ट करें।"
+    if rows_to_render else ""
+)
+el_audio_b64, _ = generate_elevenlabs_audio_b64(brief_summary_for_voice)
+
 final_html = (
     HTML_TEMPLATE
     .replace("__INITIAL_ROWS_JSON__", rows_json)
@@ -4661,6 +4739,7 @@ final_html = (
     .replace("__WA_ICON__", WA_SVG_ICON)
     .replace("__MAIL_ICON_JSON__", mail_icon_json)
     .replace("__MAIL_ICON__", MAIL_SVG_ICON)
+    .replace("__ELEVENLABS_AUDIO_B64__", el_audio_b64)
 )
 
 components.html(final_html, height=1120, scrolling=True)
