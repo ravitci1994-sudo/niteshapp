@@ -69,10 +69,12 @@ st.markdown(
         display: inline-flex !important;
         align-items: center !important;
         justify-content: center !important;
+        transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), background 0.5s ease, border-color 0.5s ease !important;
       }
       [data-testid="stPopover"] > button:hover {
         background: #ffffff !important;
         border-color: #2563eb !important;
+        transform: translateY(-2px) scale(1.04) !important;
       }
       [data-testid="stPopover"] > button svg {
         display: none !important;
@@ -147,6 +149,13 @@ LATE_HRS_ALIASES: List[str] = [
     "late time", "late duration",
 ]
 
+KM_ALIASES: List[str] = [
+    "total km", "total kms", "running km", "running kms", "actual km", "actual kms",
+    "covered km", "covered kms", "trip km", "trip kms", "distance km", "distance in km",
+    "total distance", "actual distance", "run km", "km run", "billing km", "billed km",
+    "gps km", "odometer km", "kms", "km", "distance",
+]
+
 ALIAS: Dict[str, List[str]] = {
     "client": ["client", "client name", "customer", "customer name", "party", "party name", "account"],
     "branch": [*CTRL_BRANCH_ALIASES, "branch name", "branch", "origin branch", "origin", "from", "ro", "hub", "location"],
@@ -163,6 +172,7 @@ ALIAS: Dict[str, List[str]] = {
     "late_hrs": LATE_HRS_ALIASES,
     "delay_min": ["delay min", "delay minutes", "delay mins"],
     "final_touch": FINAL_TOUCH_ALIASES,
+    "km": KM_ALIASES,
 }
 
 BLANK_MARKERS = {"", "-", "--", "---", "na", "n/a", "nan", "nat", "none", "null", "nil", "blank"}
@@ -207,8 +217,8 @@ AI_REASON_RULES: List[Tuple[str, Tuple[str, ...]]] = [
 ]
 
 DATA_DIR = os.path.dirname(os.path.abspath(__file__))
-SCHEMA_VERSION = 9
-SHARED_BACKUP_PATH = os.path.join(tempfile.gettempdir(), "fleet_dashboard_niteshapp_state_v9.json")
+SCHEMA_VERSION = 10
+SHARED_BACKUP_PATH = os.path.join(tempfile.gettempdir(), "fleet_dashboard_niteshapp_state_v10.json")
 STATE_LOCK = threading.Lock()
 
 
@@ -287,6 +297,37 @@ def find_late_hrs_key(keys: List[str]) -> Optional[str]:
         if nk == "late":
             return orig
     return None
+
+
+def find_km_key(keys: List[str]) -> Optional[str]:
+    skip_words = ("rate", "cost", "charge", "price", "amount", "rs", "inr", "target", "limit", "per km", "slab", "extra", "remark", "reason", "status", "diff")
+    norm_keys = [(k, norm_amp(k)) for k in keys]
+    for a in KM_ALIASES:
+        for orig, nk in norm_keys:
+            if any(sw in nk for sw in skip_words):
+                continue
+            if nk == a:
+                return orig
+    for a in KM_ALIASES:
+        pat = re.compile(r"\b" + re.escape(a) + r"\b") if len(a) <= 3 else None
+        for orig, nk in norm_keys:
+            if any(sw in nk for sw in skip_words):
+                continue
+            matched = bool(pat.search(nk)) if pat else (a in nk)
+            if matched:
+                return orig
+    return None
+
+
+def parse_km_float(raw_val: object) -> float:
+    s = str(raw_val if raw_val is not None else "").strip().lower()
+    if not s or s in BLANK_MARKERS:
+        return 0.0
+    m = re.search(r"-?\d+(?:\.\d+)?", s.replace(",", ""))
+    if not m:
+        return 0.0
+    val = float(m.group(0))
+    return round(val, 2) if val > 0 else 0.0
 
 
 def get_val(row: Dict[str, object], key: str) -> str:
@@ -751,12 +792,13 @@ def parse_file_bytes(data: bytes, filename: str) -> Tuple[List[Dict[str, object]
 def clean_rows(raw: List[Dict[str, str]]) -> Tuple[List[Dict[str, object]], Dict[str, str]]:
     out: List[Dict[str, object]] = []
     skipped_transit = 0
-    meta: Dict[str, str] = {"branch": "", "final_touch": "", "late_hrs": "", "skipped_transit": "0"}
+    meta: Dict[str, str] = {"branch": "", "final_touch": "", "late_hrs": "", "km": "", "skipped_transit": "0"}
     if raw:
         sample_keys = list(raw[0].keys())
         meta["branch"] = find_ctrl_branch_key(sample_keys) or ""
         meta["final_touch"] = find_final_touch_key(sample_keys) or ""
         meta["late_hrs"] = find_late_hrs_key(sample_keys) or ""
+        meta["km"] = find_km_key(sample_keys) or ""
 
     for x in raw:
         keys = list(x.keys())
@@ -812,6 +854,9 @@ def clean_rows(raw: List[Dict[str, str]]) -> Tuple[List[Dict[str, object]], Dict
         else:
             branch = get_val(x, "branch") or from_val or "Unknown"
 
+        km_key = find_km_key(keys)
+        km_val = parse_km_float(x.get(km_key, "")) if km_key is not None else 0.0
+
         foreman = get_val(x, "foreman") or "Unassigned"
         delay_label = reason or late_hrs_display or ("Delayed" if is_delayed else "")
         delay_band = get_delay_band(late_hrs_float) if is_delayed else "On-Time"
@@ -833,6 +878,7 @@ def clean_rows(raw: List[Dict[str, str]]) -> Tuple[List[Dict[str, object]], Dict
             "reason": delay_label,
             "aiReason": ai_reason,
             "delay": delay,
+            "km": km_val,
             "isClosed": True,
             "isDelayed": is_delayed,
         })
@@ -847,7 +893,7 @@ def key_of(r: Dict[str, object]) -> str:
         return f"ID:{tid}"
     return (
         f"ROW:{r.get('client','')}|{r.get('branch','')}|{r.get('route','')}"
-        f"|{r.get('vehicle','')}|{r.get('foreman','')}|{r.get('finalTouching','')}|{r.get('lateHrs','')}"
+        f"|{r.get('vehicle','')}|{r.get('foreman','')}|{r.get('finalTouching','')}|{r.get('lateHrs','')}|{r.get('km',0)}"
     )
 
 
@@ -953,12 +999,13 @@ col_meta = shared_state.get("meta") or {}
 
 
 def render_file_controls() -> None:
-    st.caption("Closed trips only (In-Transit excluded). Delay = Late Hrs | Branch = Controlling Staff Name.")
+    st.caption("Closed trips only (In-Transit excluded). Delay = Late Hrs | Branch = Controlling Staff Name | KM Target = 14,000.")
     if has_data and col_meta:
         st.caption(
             f"Matched → Branch: `{col_meta.get('branch') or 'Fallback'}` | "
             f"Closed: `{col_meta.get('final_touch') or 'Fallback'}` | "
-            f"Delay: `{col_meta.get('late_hrs') or 'Fallback'}`"
+            f"Delay: `{col_meta.get('late_hrs') or 'Fallback'}` | "
+            f"KM: `{col_meta.get('km') or 'Not Found'}`"
         )
     uploaded_files = st.file_uploader(
         "Upload Excel / CSV file",
@@ -1007,7 +1054,7 @@ def render_file_controls() -> None:
             st.session_state["uploader_nonce"] = st.session_state.get("uploader_nonce", 0) + 1
             safe_rerun()
     with c2:
-        if repo_candidate and st.button(f"🔄 Load Repo", key="btn_load_repo"):
+        if repo_candidate and st.button("🔄 Load Repo", key="btn_load_repo"):
             with STATE_LOCK:
                 load_repo_into_state(shared_state)
                 save_backup(shared_state)
@@ -1076,6 +1123,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   --green:#0f7651;
   --amber:#b45309;
   --purple:#6d28d9;
+  --slow-ease:cubic-bezier(0.22, 1, 0.36, 1);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;width:100%;min-height:100%;overflow-x:hidden}
@@ -1087,6 +1135,12 @@ body{
     radial-gradient(circle at 86% 18%, rgba(167,139,250,0.28), transparent 40%),
     radial-gradient(circle at 72% 88%, rgba(45,212,191,0.26), transparent 42%),
     linear-gradient(135deg, #e8f0fe 0%, #f1f5fb 48%, #e6eef9 100%);
+  background-size:135% 135%;
+  animation:auroraDrift 22s ease-in-out infinite alternate;
+}
+@keyframes auroraDrift{
+  0%{background-position:0% 0%}
+  100%{background-position:100% 100%}
 }
 .layout{display:flex;min-height:100vh;width:100%}
 
@@ -1099,31 +1153,57 @@ body{
 .brand{font-size:19px;font-weight:800;margin:2px 8px 20px;letter-spacing:0.3px;white-space:nowrap}
 .nav-list{display:flex;flex-direction:column;gap:4px}
 
+/* ---------- Slow-Motion Navigation Animations ---------- */
 .navitem{
   position:relative;overflow:hidden;display:flex;align-items:center;gap:9px;
   padding:10px 12px;border-radius:11px;color:#cbd5e1;font-size:12.5px;font-weight:600;
   cursor:pointer;touch-action:manipulation;border:1px solid transparent;
-  transition:transform 0.22s ease, background 0.22s ease, color 0.2s ease, box-shadow 0.24s ease;
+  transition:transform 0.65s var(--slow-ease), background 0.65s var(--slow-ease), color 0.55s ease, box-shadow 0.65s var(--slow-ease), border-color 0.55s ease;
   user-select:none;
 }
-.navitem .ico{display:inline-flex;align-items:center;justify-content:center;width:18px;font-size:13px;flex-shrink:0}
-.navitem:hover{background:rgba(255,255,255,0.1);color:#fff;transform:translateX(4px)}
+.navitem::after{
+  content:'';position:absolute;top:0;left:-120%;width:90%;height:100%;
+  background:linear-gradient(100deg, transparent, rgba(255,255,255,0.26), transparent);
+  transform:skewX(-18deg);pointer-events:none;transition:left 0.9s var(--slow-ease);
+}
+.navitem:hover::after,
+.navitem.nav-pulse::after{left:140%}
+.navitem .ico{
+  display:inline-flex;align-items:center;justify-content:center;width:18px;font-size:13px;flex-shrink:0;
+  transition:transform 0.65s var(--slow-ease);
+}
+.navitem:hover{background:rgba(255,255,255,0.1);color:#fff;transform:translateX(6px)}
+.navitem:hover .ico{transform:scale(1.16)}
 .navitem.active{
   background:linear-gradient(135deg, rgba(37,99,235,0.88), rgba(6,182,212,0.72));
-  border-color:rgba(255,255,255,0.32);color:#fff;transform:translateX(5px);
-  box-shadow:0 8px 20px -8px rgba(37,99,235,0.65);
+  border-color:rgba(255,255,255,0.34);color:#fff;transform:translateX(7px);
+  box-shadow:0 10px 24px -8px rgba(37,99,235,0.7);
 }
+.navitem:active{transform:translateX(4px) scale(0.97)}
 
-@keyframes panelReveal{
-  0%{opacity:0;transform:translateY(8px) scale(0.995)}
+@keyframes slowPanelReveal{
+  0%{opacity:0;transform:translateY(22px) scale(0.985);filter:blur(3px)}
+  100%{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}
+}
+@keyframes slowCardFloat{
+  0%{opacity:0;transform:translateY(16px) scale(0.99)}
   100%{opacity:1;transform:translateY(0) scale(1)}
 }
-.page-animate{animation:panelReveal 0.28s ease}
+@keyframes slowDrawerOpen{
+  0%{opacity:0;transform:translateY(-8px) scale(0.99)}
+  100%{opacity:1;transform:translateY(0) scale(1)}
+}
+.page-animate{animation:slowPanelReveal 0.8s var(--slow-ease) both}
+.page-animate .card{animation:slowCardFloat 0.85s var(--slow-ease) both}
+.page-animate .card:nth-child(2){animation-delay:0.1s}
+.page-animate .card:nth-child(3){animation-delay:0.18s}
+.page-animate .grid2:nth-of-type(2) .card{animation-delay:0.14s}
+.page-animate .grid2:nth-of-type(3) .card{animation-delay:0.22s}
 
 .main{flex:1;min-width:0;padding:18px 22px 28px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .top-left{min-width:0;flex:1 1 220px}
-h1{font-size:21px;margin:0;letter-spacing:-0.3px}
+h1{font-size:21px;margin:0;letter-spacing:-0.3px;transition:opacity 0.5s ease}
 .status-msg{font-size:11px;color:var(--green);font-weight:600;margin-top:3px}
 .status-msg.err{color:var(--red)}
 
@@ -1132,18 +1212,19 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
   display:inline-flex;align-items:center;justify-content:center;
   width:24px;height:24px;padding:0;border-radius:7px;cursor:pointer;
   border:1px solid rgba(22,163,74,0.35);background:rgba(220,252,231,0.95);
-  color:#16a34a;flex-shrink:0;transition:transform 0.15s ease, background 0.15s ease, color 0.15s ease;
+  color:#16a34a;flex-shrink:0;
+  transition:transform 0.45s var(--slow-ease), background 0.45s ease, color 0.45s ease, box-shadow 0.45s ease;
 }
 .wa-mini svg{width:13.5px;height:13.5px;display:block}
-.wa-mini:hover{background:#16a34a;color:#ffffff;border-color:#16a34a;transform:translateY(-1px)}
-.wa-mini:active{transform:scale(0.95)}
+.wa-mini:hover{background:#16a34a;color:#ffffff;border-color:#16a34a;transform:translateY(-2px) scale(1.06);box-shadow:0 6px 14px -6px rgba(22,163,74,0.65)}
+.wa-mini:active{transform:scale(0.94)}
 
 .box-search-wrap{position:relative;display:flex;align-items:center;margin-bottom:8px}
 .box-search-ico{position:absolute;left:9px;width:12px;height:12px;color:#64748b;pointer-events:none}
 .box-search{
   width:100%;border:1px solid rgba(203,213,225,0.85);background:rgba(255,255,255,0.88);
   border-radius:8px;padding:5.5px 10px 5.5px 27px;font-family:inherit;font-size:11px;
-  color:var(--ink);outline:none;transition:border-color 0.16s ease, box-shadow 0.16s ease;
+  color:var(--ink);outline:none;transition:border-color 0.45s ease, box-shadow 0.45s ease, background 0.45s ease;
 }
 .box-search:focus{border-color:rgba(37,99,235,0.55);box-shadow:0 0 0 2px rgba(37,99,235,0.12);background:#fff}
 .box-search::placeholder{color:#8a99ad}
@@ -1159,15 +1240,18 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .df-reset{
   border:1px solid rgba(203,213,225,0.85);background:#fff;color:#334155;
   border-radius:8px;padding:6.5px 12px;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;
+  transition:background 0.4s ease, transform 0.45s var(--slow-ease);
 }
-.df-reset:hover{background:#f1f5f9}
+.df-reset:hover{background:#f1f5f9;transform:translateY(-1px)}
 
 .card{
   background:var(--glass);backdrop-filter:blur(16px) saturate(160%);
   -webkit-backdrop-filter:blur(16px) saturate(160%);
   border:1px solid var(--line);box-shadow:var(--shadow);border-radius:14px;
   padding:13px 15px;min-width:0;
+  transition:transform 0.6s var(--slow-ease), box-shadow 0.6s var(--slow-ease), border-color 0.55s ease;
 }
+.card:hover{box-shadow:0 14px 30px -16px rgba(23,35,59,0.22), inset 0 1px 0 rgba(255,255,255,0.96)}
 .section-gap{margin-bottom:13px}
 
 .status-outer{margin-bottom:13px;padding:11px 13px}
@@ -1178,9 +1262,9 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
   width:100%;text-align:left;font-family:inherit;cursor:pointer;
   background:rgba(255,255,255,0.78);border:1.5px solid rgba(203,213,225,0.65);
   border-radius:11px;padding:9px 12px;display:flex;flex-direction:column;gap:3px;
-  transition:transform 0.18s ease, box-shadow 0.2s ease, background 0.2s ease;
+  transition:transform 0.55s var(--slow-ease), box-shadow 0.55s var(--slow-ease), background 0.5s ease, border-color 0.5s ease;
 }
-.status-box:hover{transform:translateY(-1px);background:rgba(255,255,255,0.96)}
+.status-box:hover{transform:translateY(-3px);background:rgba(255,255,255,0.96);box-shadow:0 10px 20px -14px rgba(15,23,42,0.3)}
 .box-closed{border-left:4px solid var(--green)}
 .box-delay{border-left:4px solid var(--red)}
 .box-closed.open{background:rgba(236,253,245,0.95);border-color:rgba(15,118,81,0.5)}
@@ -1208,22 +1292,45 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .band-pills{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .band-btn{
   border:1px solid rgba(203,213,225,0.75);background:#fff;border-radius:8px;
-  padding:8px 4px;cursor:pointer;text-align:center;font-family:inherit;transition:all 0.16s ease;
+  padding:8px 4px;cursor:pointer;text-align:center;font-family:inherit;
+  transition:transform 0.5s var(--slow-ease), border-color 0.45s ease, background 0.45s ease, box-shadow 0.5s ease;
 }
-.band-btn:hover{border-color:rgba(196,62,53,0.5);background:rgba(254,242,242,0.7)}
+.band-btn:hover{border-color:rgba(196,62,53,0.5);background:rgba(254,242,242,0.7);transform:translateY(-2px)}
 .band-btn.open{border-color:var(--red);background:rgba(254,226,226,0.9);box-shadow:0 4px 10px -6px rgba(196,62,53,0.45)}
 .band-lbl{font-size:9.5px;font-weight:700;color:#475569;display:block;white-space:nowrap}
 .band-num{font-size:15px;font-weight:800;color:var(--red);line-height:1.2}
 .band-sub{font-size:9px;font-weight:700;color:#64748b}
+
+/* ---------- KM Target Summary KPI Strip ---------- */
+.km-kpi-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:13px}
+.km-kpi{
+  background:rgba(255,255,255,0.82);border:1.5px solid rgba(203,213,225,0.72);
+  border-radius:12px;padding:10px 13px;display:flex;flex-direction:column;gap:3px;
+  transition:transform 0.55s var(--slow-ease), box-shadow 0.55s var(--slow-ease), background 0.5s ease;
+}
+.km-kpi:hover{transform:translateY(-3px);background:#fff;box-shadow:0 10px 20px -14px rgba(15,23,42,0.28)}
+.km-kpi.k-blue{border-left:4px solid #2563eb}
+.km-kpi.k-purple{border-left:4px solid #7c3aed}
+.km-kpi.k-green{border-left:4px solid #159a68}
+.km-kpi.k-amber{border-left:4px solid #d97706}
+.km-kpi.k-cyan{border-left:4px solid #0891b2}
+.km-lbl{font-size:10.5px;font-weight:800;color:#475569}
+.km-val{font-size:19px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--ink)}
+.km-kpi.k-blue .km-val{color:#1d4ed8}
+.km-kpi.k-purple .km-val{color:#6d28d9}
+.km-kpi.k-green .km-val{color:#0f7651}
+.km-kpi.k-amber .km-val{color:#b45309}
+.km-kpi.k-cyan .km-val{color:#0e7490}
+.km-sub{font-size:9.5px;font-weight:700;color:#64748b}
 
 .action-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
 .action-kpi{
   text-align:left;font-family:inherit;cursor:pointer;
   background:rgba(255,255,255,0.82);border:1.5px solid rgba(203,213,225,0.72);
   border-radius:12px;padding:10px 13px;display:flex;flex-direction:column;gap:3px;
-  transition:transform 0.16s ease, box-shadow 0.18s ease, background 0.18s ease;
+  transition:transform 0.55s var(--slow-ease), box-shadow 0.55s var(--slow-ease), background 0.5s ease;
 }
-.action-kpi:hover{transform:translateY(-2px);background:#fff}
+.action-kpi:hover{transform:translateY(-3px);background:#fff}
 .action-kpi.ak-remove{border-left:4px solid #dc2626}
 .action-kpi.ak-warn{border-left:4px solid #d97706}
 .action-kpi.ak-watch{border-left:4px solid #2563eb}
@@ -1266,17 +1373,19 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .raw-toggle-btn{
   border:1px solid rgba(37,99,235,0.3);background:rgba(239,246,255,0.95);color:var(--blue);
   border-radius:8px;padding:4.5px 10px;font-size:10.5px;font-weight:800;cursor:pointer;font-family:inherit;
+  transition:background 0.45s ease, color 0.45s ease, transform 0.45s var(--slow-ease);
 }
-.raw-toggle-btn:hover{background:#dbeafe}
+.raw-toggle-btn:hover{background:#dbeafe;transform:translateY(-1px)}
 .raw-toggle-btn.open{background:var(--blue);color:#fff;border-color:var(--blue)}
 .chart-raw-drawer{
   margin-top:9px;background:rgba(255,255,255,0.88);border:1px solid rgba(203,213,225,0.7);
-  border-radius:10px;padding:8px;
+  border-radius:10px;padding:8px;animation:slowDrawerOpen 0.65s var(--slow-ease) both;
 }
 
 .status-dd{
   background:rgba(255,255,255,0.86);border:1px solid rgba(203,213,225,0.75);
   border-radius:10px;padding:10px 12px;margin-top:9px;
+  animation:slowDrawerOpen 0.65s var(--slow-ease) both;
 }
 .dd-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
 .dd-title{font-size:12px;font-weight:800;color:var(--ink)}
@@ -1290,8 +1399,9 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
   border:1px solid rgba(15,118,81,0.3);background:rgba(236,253,245,0.95);color:var(--green);
   border-radius:7px;padding:3px 8px;font-size:10px;font-weight:800;cursor:pointer;
   font-family:inherit;white-space:nowrap;height:24px;display:inline-flex;align-items:center;
+  transition:background 0.45s ease, transform 0.45s var(--slow-ease);
 }
-.dl-mini:hover{background:#d1fae5}
+.dl-mini:hover{background:#d1fae5;transform:translateY(-1px)}
 
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-bottom:13px}
 .section-title{
@@ -1314,6 +1424,7 @@ th{
 }
 td,th{padding:7px 9px;border-bottom:1px solid rgba(203,213,225,0.5)}
 td{color:#1e293b}
+tbody tr{transition:background 0.4s ease}
 tbody tr:last-child td{border-bottom:none}
 tbody tr:hover{background:rgba(37,99,235,0.06)}
 tbody tr.row-clickable{cursor:pointer}
@@ -1326,6 +1437,7 @@ td.col-name, th.col-name{
 .c-ok{color:var(--green);font-weight:700}
 .c-late{color:var(--red);font-weight:700}
 .c-blue{color:var(--blue);font-weight:800}
+.c-amber{color:var(--amber);font-weight:700}
 
 .pill{display:inline-flex;align-items:center;justify-content:center;padding:2px 7px;border-radius:20px;font-weight:800;font-size:10px;white-space:nowrap}
 .ok{background:rgba(21,154,104,0.14);color:var(--green)}
@@ -1342,6 +1454,7 @@ td.col-name, th.col-name{
   .band-box{grid-column:1 / -1}
   .grid2,.policy-grid,.grid3{grid-template-columns:1fr}
   .action-grid{grid-template-columns:repeat(2,1fr)}
+  .km-kpi-grid{grid-template-columns:repeat(3,1fr)}
 }
 @media(max-width:680px){
   .layout{flex-direction:column}
@@ -1362,6 +1475,7 @@ td.col-name, th.col-name{
   .band-box{grid-column:1 / -1}
   .band-pills{grid-template-columns:repeat(3,1fr)}
   .action-grid{grid-template-columns:repeat(2,1fr);gap:8px}
+  .km-kpi-grid{grid-template-columns:repeat(2,1fr);gap:8px}
   .card{padding:11px 10px}
   .df-group{flex:1 1 130px}
   .chart-canvas-wrap{height:225px}
@@ -1397,7 +1511,7 @@ td.col-name, th.col-name{
   </div>
 
   <!-- MAIN DASHBOARD -->
-  <section id="dashboard">
+  <section id="dashboard" class="page-animate">
     <div class="card status-outer">
       <div class="status-top-bar">
         <button type="button" class="wa-mini" onclick="shareTopSummaryWhatsApp()" title="Share Summary on WhatsApp">__WA_ICON__</button>
@@ -1455,7 +1569,7 @@ td.col-name, th.col-name{
               <tr>
                 <th class="num">#</th><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th>
                 <th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th>
-                <th class="col-name">Final Touching</th><th class="num">Late Hrs</th><th class="num">Band</th><th class="col-name">Remarks</th>
+                <th class="col-name">Final Touching</th><th class="num">KM</th><th class="num">Late Hrs</th><th class="num">Band</th><th class="col-name">Remarks</th>
               </tr>
             </thead>
             <tbody id="drawerBody"></tbody>
@@ -1591,6 +1705,34 @@ td.col-name, th.col-name{
             <tbody id="topRouteTable"></tbody>
           </table>
         </div>
+      </div>
+    </div>
+
+    <!-- DEDICATED CLIENT & BRANCH WISE KM SUMMARY BOX ON DASHBOARD -->
+    <div class="card">
+      <h3 class="section-title">
+        <span>🛣️ KM Summary — Client &amp; Branch Wise (Target: 14,000 km / Vehicle)</span>
+        <span class="title-right">
+          <span class="badge-count" id="dashKmCBCount"></span>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('dashKmCBTbl','Client_Branch_Wise_KM','all')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('dashKmCBTbl','Client & Branch Wise KM Summary')" title="Share on WhatsApp">__WA_ICON__</button>
+        </span>
+      </h3>
+      <div class="box-search-wrap">
+        <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="search" class="box-search" id="srch-dash-km-cb" data-tbody="dashKmCBTable" placeholder="Search client or branch for KM summary...">
+      </div>
+      <div class="tablewrap">
+        <table id="dashKmCBTbl">
+          <thead>
+            <tr>
+              <th class="num">#</th><th class="col-name">Client</th><th class="col-name">Branch</th>
+              <th class="num">Vehicles</th><th class="num">Trips</th><th class="num">Target KM</th>
+              <th class="num">Covered KM</th><th class="num">Remaining KM</th><th class="num">KM Util %</th>
+            </tr>
+          </thead>
+          <tbody id="dashKmCBTable"></tbody>
+        </table>
       </div>
     </div>
   </section>
@@ -2036,25 +2178,97 @@ td.col-name, th.col-name{
     </div>
   </section>
 
-  <!-- VEHICLE UTILISATION TAB -->
-  <section id="utilisationSection" class="card hidden">
-    <h3 class="section-title">
-      <span>Vehicle Utilisation</span>
-      <span class="title-right">
-        <span class="badge-count" id="vehicleCount"></span>
-        <button type="button" class="dl-mini" onclick="downloadBoxExcel('utilisationTbl','Vehicle_Utilisation','all')">⬇ Excel</button>
-        <button type="button" class="wa-mini" onclick="shareTableWhatsApp('utilisationTbl','Vehicle Utilisation')" title="Share on WhatsApp">__WA_ICON__</button>
-      </span>
-    </h3>
-    <div class="box-search-wrap">
-      <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-      <input type="search" class="box-search" id="srch-utilisation" data-tbody="utilisationTable" placeholder="Search vehicle number only...">
+  <!-- VEHICLE UTILISATION TAB (WITH 14,000 KM TARGET + CLIENT & BRANCH KM BOX) -->
+  <section id="utilisationSection" class="hidden">
+    <div class="card section-gap">
+      <h3 class="section-title">
+        <span>🚚 Fleet KM Utilisation Overview (Target: 14,000 km / Vehicle)</span>
+        <span class="title-right">
+          <button type="button" class="wa-mini" onclick="shareKmOverviewWhatsApp()" title="Share KM Summary on WhatsApp">__WA_ICON__</button>
+        </span>
+      </h3>
+      <div class="km-kpi-grid" style="margin-bottom:0">
+        <div class="km-kpi k-blue">
+          <span class="km-lbl">Total Vehicles</span>
+          <span class="km-val" id="kmTotalVeh">0</span>
+          <span class="km-sub">Active closed vehicles</span>
+        </div>
+        <div class="km-kpi k-purple">
+          <span class="km-lbl">Total Target KM</span>
+          <span class="km-val" id="kmTotalTarget">0</span>
+          <span class="km-sub">14,000 km × Vehicles</span>
+        </div>
+        <div class="km-kpi k-green">
+          <span class="km-lbl">Total Covered KM</span>
+          <span class="km-val" id="kmTotalCovered">0</span>
+          <span class="km-sub" id="kmAvgPerVeh">Avg: 0 km / vehicle</span>
+        </div>
+        <div class="km-kpi k-amber">
+          <span class="km-lbl">Remaining KM</span>
+          <span class="km-val" id="kmTotalRemain">0</span>
+          <span class="km-sub" id="kmAchievedCnt">Target Achieved: 0 veh</span>
+        </div>
+        <div class="km-kpi k-cyan">
+          <span class="km-lbl">Overall KM Util %</span>
+          <span class="km-val" id="kmOverallUtilPct">0%</span>
+          <span class="km-sub">Covered vs Target</span>
+        </div>
+      </div>
     </div>
-    <div class="tablewrap tall">
-      <table id="utilisationTbl">
-        <thead><tr><th class="col-name">Vehicle Number</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
-        <tbody id="utilisationTable"></tbody>
-      </table>
+
+    <div class="card section-gap">
+      <h3 class="section-title">
+        <span>🛣️ Client &amp; Branch Wise KM Summary (Click row to filter vehicles)</span>
+        <span class="title-right">
+          <span class="badge-count" id="utilKmCBCount"></span>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('utilKmCBTbl','Client_Branch_KM_Summary','util_cb')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('utilKmCBTbl','Client & Branch Wise KM Summary')" title="Share on WhatsApp">__WA_ICON__</button>
+        </span>
+      </h3>
+      <div class="box-search-wrap">
+        <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="search" class="box-search" id="srch-util-km-cb" data-tbody="utilKmCBTable" placeholder="Search client or branch (click row to filter vehicles below)...">
+      </div>
+      <div class="tablewrap">
+        <table id="utilKmCBTbl">
+          <thead>
+            <tr>
+              <th class="num">#</th><th class="col-name">Client</th><th class="col-name">Branch</th>
+              <th class="num">Vehicles</th><th class="num">Trips</th><th class="num">Target KM</th>
+              <th class="num">Covered KM</th><th class="num">Remaining KM</th><th class="num">KM Util %</th>
+            </tr>
+          </thead>
+          <tbody id="utilKmCBTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 class="section-title">
+        <span>Vehicle Utilisation — Target 14,000 KM</span>
+        <span class="title-right">
+          <span class="badge-count" id="vehicleCount"></span>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('utilisationTbl','Vehicle_Utilisation_KM','util_cb')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('utilisationTbl','Vehicle Utilisation (Target 14,000 KM)')" title="Share on WhatsApp">__WA_ICON__</button>
+        </span>
+      </h3>
+      <div class="box-search-wrap">
+        <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="search" class="box-search" id="srch-utilisation" data-tbody="utilisationTable" placeholder="Search vehicle number, client, branch...">
+      </div>
+      <div class="tablewrap tall">
+        <table id="utilisationTbl">
+          <thead>
+            <tr>
+              <th class="col-name">Vehicle Number</th><th class="col-name">Client</th><th class="col-name">Branch</th>
+              <th class="num">Trips</th><th class="num">On-Time</th><th class="num">Delay</th>
+              <th class="num">Target KM</th><th class="num">Covered KM</th><th class="num">Remaining KM</th>
+              <th class="num">KM Util %</th><th class="num">Perf %</th>
+            </tr>
+          </thead>
+          <tbody id="utilisationTable"></tbody>
+        </table>
+      </div>
     </div>
   </section>
 </main>
@@ -2066,6 +2280,7 @@ const STATUS_TEXT = __INITIAL_STATUS_JSON__;
 const STATUS_IS_ERR = __INITIAL_STATUS_ERR__;
 const WA_ICON_HTML = __WA_ICON_JSON__;
 const MAX_DD_ROWS = 1000;
+const KM_TARGET = 14000;
 const BAND_ORDER = ['0-1 hrs', '1-2 hrs', '2-5 hrs', '5-10 hrs', '10 Above'];
 
 const AI_RULES_JS = [
@@ -2110,12 +2325,14 @@ function normalizeBand(r){
 
 allRows.forEach(r => {
   r.delayBand = normalizeBand(r);
+  r.km = Number(r.km || 0);
   r.aiReason = r.isDelayed ? (r.aiReason && r.aiReason !== 'On-Time' ? r.aiReason : classifyOneWord(r.reason)) : 'On-Time';
 });
 
 let selectedClientFilter = '';
 let selectedBranchFilter = '';
 let selectedDelayCB = null;
+let selectedUtilCB = null;
 let selectedActionCat = '';
 let selectedActionVehicle = '';
 let selectedActionGroup = null;
@@ -2129,6 +2346,7 @@ let currentDrawerFile = 'Trip_Details';
 let lastClientRawRows = [];
 let lastBranchRawRows = [];
 let lastDelayCBRows = [];
+let lastUtilCBRows = [];
 let lastActionRawRows = [];
 let lastAIRawRows = [];
 let lastArrivalRows = [];
@@ -2184,6 +2402,14 @@ const valueLabelPlugin = {
 const $ = id => document.getElementById(id);
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function pct(a, b){ return b ? Math.round((a / b) * 1000) / 10 : 0; }
+function fmtKm(n){
+  const v = Math.round(Number(n || 0) * 10) / 10;
+  return v.toLocaleString('en-IN', { maximumFractionDigits: 1 });
+}
+function renderKmUtilPill(val){
+  const cls = val >= 100 ? 'ok' : (val >= 70 ? 'amber' : 'late');
+  return `<span class="pill ${cls}">${val}%</span>`;
+}
 
 function isoToDisplay(iso){
   if(!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso || 'Unknown';
@@ -2229,13 +2455,14 @@ function tableToAOA(tableId){
 }
 
 function rawRowsToAOA(rows){
-  const header = ['#','Trip ID','Vehicle No','Client','Branch (Controlling Staff)','Foreman','Route','Final Touching','Arrival Date','Late Hrs','Delay Band','AI Reason','Status','Remarks'];
+  const header = ['#','Trip ID','Vehicle No','Client','Branch (Controlling Staff)','Foreman','Route','Final Touching','Arrival Date','KM','Late Hrs','Delay Band','AI Reason','Status','Remarks'];
   const aoa = [header];
   rows.forEach((r, i) => {
     aoa.push([
       i + 1, r.tripId || '', r.vehicle || '', r.client || '', r.branch || '',
       r.foreman || '', r.route || '', r.finalTouching || '', isoToDisplay(getRowArrivalDate(r)),
-      r.lateHrs || '', r.delayBand || 'On-Time', r.aiReason || 'On-Time', r.isDelayed ? 'Delay' : 'On-Time', r.reason || ''
+      Number(r.km || 0), r.lateHrs || '', r.delayBand || 'On-Time', r.aiReason || 'On-Time',
+      r.isDelayed ? 'Delay' : 'On-Time', r.reason || ''
     ]);
   });
   return aoa;
@@ -2255,6 +2482,7 @@ function autoColWidths(aoa){
 function getReferenceRawRows(scope){
   if(scope === 'delayed') return allRows.filter(r => r.isDelayed);
   if(scope === 'delay_cb') return lastDelayCBRows;
+  if(scope === 'util_cb') return lastUtilCBRows;
   if(scope === 'arrival') return lastArrivalRows;
   if(scope === 'client_raw') return lastClientRawRows;
   if(scope === 'branch_raw') return lastBranchRawRows;
@@ -2376,6 +2604,19 @@ function shareTopSummaryWhatsApp(){
   openWhatsAppText(lines.join('\n'));
 }
 
+function shareKmOverviewWhatsApp(){
+  if(!allRows.length){ alert('No KM data available to share on WhatsApp.'); return; }
+  const lines = [
+    '*Fleet KM Utilisation Overview (Target: 14,000 km / Vehicle)*',
+    `Total Vehicles: *${$('kmTotalVeh').textContent}*`,
+    `Total Target KM: *${$('kmTotalTarget').textContent}*`,
+    `Total Covered KM: *${$('kmTotalCovered').textContent}*`,
+    `Remaining KM: *${$('kmTotalRemain').textContent}*`,
+    `Overall KM Util: *${$('kmOverallUtilPct').textContent}*`
+  ];
+  openWhatsAppText(lines.join('\n'));
+}
+
 function shareListWhatsApp(listId, title){
   const ul = $(listId);
   if(!ul) return;
@@ -2409,10 +2650,94 @@ function buildClientBranchDelayStats(rows){
     .sort((a, b) => b.delayed - a.delayed || b.delayPct - a.delayPct || b.total - a.total);
 }
 
+function buildClientBranchKmStats(rows){
+  const map = {};
+  rows.forEach(r => {
+    const client = r.client || 'Unknown';
+    const branch = r.branch || 'Unknown';
+    const key = `${client}|||${branch}`;
+    if(!map[key]) map[key] = { client, branch, vehicles: new Set(), trips: 0, coveredKm: 0 };
+    map[key].trips++;
+    map[key].vehicles.add(r.vehicle || 'Unassigned');
+    map[key].coveredKm += Number(r.km || 0);
+  });
+  return Object.values(map).map(x => {
+    const vehCount = x.vehicles.size;
+    const targetKm = vehCount * KM_TARGET;
+    const coveredKm = Math.round(x.coveredKm * 10) / 10;
+    const remainingKm = Math.max(0, Math.round((targetKm - coveredKm) * 10) / 10);
+    return {
+      client: x.client,
+      branch: x.branch,
+      vehCount,
+      trips: x.trips,
+      targetKm,
+      coveredKm,
+      remainingKm,
+      utilPct: pct(coveredKm, targetKm)
+    };
+  }).sort((a, b) => b.coveredKm - a.coveredKm || b.trips - a.trips);
+}
+
+function buildVehicleKmStats(rows){
+  const map = {};
+  rows.forEach(r => {
+    const v = r.vehicle || 'Unassigned';
+    if(!map[v]) map[v] = { name: v, clients: new Set(), branches: new Set(), total: 0, onTime: 0, delayed: 0, coveredKm: 0 };
+    map[v].total++;
+    if(r.client) map[v].clients.add(r.client);
+    if(r.branch) map[v].branches.add(r.branch);
+    if(r.isDelayed) map[v].delayed++;
+    else map[v].onTime++;
+    map[v].coveredKm += Number(r.km || 0);
+  });
+  return Object.values(map).map(x => {
+    const coveredKm = Math.round(x.coveredKm * 10) / 10;
+    const remainingKm = Math.max(0, Math.round((KM_TARGET - coveredKm) * 10) / 10);
+    return {
+      name: x.name,
+      client: [...x.clients].join(', ') || 'Unknown',
+      branch: [...x.branches].join(', ') || 'Unknown',
+      total: x.total,
+      onTime: x.onTime,
+      delayed: x.delayed,
+      targetKm: KM_TARGET,
+      coveredKm,
+      remainingKm,
+      utilPct: pct(coveredKm, KM_TARGET),
+      perf: pct(x.onTime, x.total),
+      delayPct: pct(x.delayed, x.total)
+    };
+  }).sort((a, b) => b.coveredKm - a.coveredKm || b.total - a.total);
+}
+
+function renderKmCBRows(items, emptyMsg, clickable = false){
+  if(!items.length) return `<tr><td colspan="9" class="empty-cell">${emptyMsg}</td></tr>`;
+  return items.map((x, i) => {
+    const isSel = clickable && selectedUtilCB && selectedUtilCB.client === x.client && selectedUtilCB.branch === x.branch;
+    const attrs = clickable
+      ? `class="row-clickable${isSel ? ' row-selected' : ''}" data-ukmclient="${esc(x.client)}" data-ukmbranch="${esc(x.branch)}" title="Click to filter Vehicle Utilisation below"`
+      : '';
+    return `
+      <tr ${attrs}>
+        <td class="num">${i + 1}</td>
+        <td class="col-name"><b>${esc(x.client)}</b></td>
+        <td class="col-name">${esc(x.branch)}</td>
+        <td class="num c-blue">${x.vehCount}</td>
+        <td class="num">${x.trips}</td>
+        <td class="num">${fmtKm(x.targetKm)}</td>
+        <td class="num c-ok">${fmtKm(x.coveredKm)}</td>
+        <td class="num ${x.remainingKm > 0 ? 'c-amber' : 'c-ok'}">${fmtKm(x.remainingKm)}</td>
+        <td class="num">${renderKmUtilPill(x.utilPct)}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
 function rowMatchesQuery(r, q){
   const s = String(q || '').trim().toLowerCase();
   if(!s) return true;
-  const hay = `${r.tripId||''} ${r.vehicle||''} ${r.client||''} ${r.branch||''} ${r.foreman||''} ${r.route||''} ${r.finalTouching||''} ${r.delayBand||''} ${r.aiReason||''} ${r.reason||''}`.toLowerCase();
+  const hay = `${r.tripId||''} ${r.vehicle||''} ${r.client||''} ${r.branch||''} ${r.foreman||''} ${r.route||''} ${r.finalTouching||''} ${r.km||''} ${r.delayBand||''} ${r.aiReason||''} ${r.reason||''}`.toLowerCase();
   return s.split(/\s+/).filter(Boolean).every(t => hay.includes(t));
 }
 
@@ -2545,7 +2870,7 @@ function updateDrawer(rows){
   currentDrawerRows = items;
   $('drawerTitle').textContent = title;
   if(!items.length){
-    $('drawerBody').innerHTML = `<tr><td colspan="11" class="empty-cell">No trips found in this selection</td></tr>`;
+    $('drawerBody').innerHTML = `<tr><td colspan="12" class="empty-cell">No trips found in this selection</td></tr>`;
     $('drawerNote').textContent = '';
   } else {
     $('drawerBody').innerHTML = items.slice(0, MAX_DD_ROWS).map((r, i) => `
@@ -2554,6 +2879,7 @@ function updateDrawer(rows){
         <td class="col-name">${esc(r.client)}</td><td class="col-name">${esc(r.branch)}</td>
         <td class="col-name">${esc(r.foreman)}</td><td class="col-name">${esc(r.route)}</td>
         <td class="col-name">${esc(r.finalTouching || '-')}</td>
+        <td class="num">${r.km > 0 ? fmtKm(r.km) : '-'}</td>
         <td class="num">${r.isDelayed ? `<span class="pill late">${esc(r.lateHrs || 'Delayed')}</span>` : '<span class="pill ok">On-Time</span>'}</td>
         <td class="num">${r.isDelayed ? `<span class="pill amber">${esc(r.delayBand)}</span>` : '-'}</td>
         <td class="col-name">${esc(r.reason || '-')}</td>
@@ -2841,6 +3167,7 @@ function renderAIAnalysis(){
       },
       options: {
         responsive: true, maintainAspectRatio: false,
+        animation: { duration: 1100, easing: 'easeOutQuart' },
         layout: { padding: { top: 18 } },
         plugins: { legend: { display: false } },
         scales: { y: { beginAtZero: true, grace: '15%', ticks: { precision: 0, font: { size: 10 } } }, x: { ticks: { font: { size: 10, weight: 'bold' } } } }
@@ -3014,7 +3341,11 @@ function renderSingleChart(id){
     chartInstances[id] = new Chart(canvas, {
       type: 'doughnut',
       data: { labels, datasets: [{ data: onTimeData, backgroundColor: ['#159a68', '#dc2626'], borderWidth: 2, borderColor: '#fff' }] },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { font: { size: 11, weight: 'bold' } } } } },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        animation: { duration: 1100, easing: 'easeOutQuart' },
+        plugins: { legend: { position: 'bottom', labels: { font: { size: 11, weight: 'bold' } } } }
+      },
       plugins: [valueLabelPlugin]
     });
   } else if(def.type === 'band'){
@@ -3022,7 +3353,9 @@ function renderSingleChart(id){
       type: 'bar',
       data: { labels, datasets: [{ label: 'Delayed Trips', data: delayData, backgroundColor: ['#f59e0b','#f97316','#ef4444','#dc2626','#991b1b'], borderRadius: 6 }] },
       options: {
-        responsive: true, maintainAspectRatio: false, layout: { padding: { top: 18 } }, plugins: { legend: { display: false } },
+        responsive: true, maintainAspectRatio: false,
+        animation: { duration: 1100, easing: 'easeOutQuart' },
+        layout: { padding: { top: 18 } }, plugins: { legend: { display: false } },
         scales: { y: { beginAtZero: true, grace: '15%', ticks: { precision: 0, font: { size: 10 } } }, x: { ticks: { font: { size: 10 } } } }
       },
       plugins: [valueLabelPlugin]
@@ -3032,7 +3365,9 @@ function renderSingleChart(id){
       type: 'bar',
       data: { labels, datasets: [{ label: 'On-Time', data: onTimeData, backgroundColor: '#159a68', borderRadius: 5 }, { label: 'Delay', data: delayData, backgroundColor: '#dc2626', borderRadius: 5 }] },
       options: {
-        responsive: true, maintainAspectRatio: false, layout: { padding: { top: 16 } },
+        responsive: true, maintainAspectRatio: false,
+        animation: { duration: 1100, easing: 'easeOutQuart' },
+        layout: { padding: { top: 16 } },
         plugins: { legend: { position: 'top', labels: { font: { size: 10.5, weight: 'bold' } } } },
         scales: { x: { stacked: false, ticks: { font: { size: 9.5 } } }, y: { beginAtZero: true, grace: '15%', ticks: { precision: 0, font: { size: 10 } } } }
       },
@@ -3138,6 +3473,12 @@ function render(){
     <tr><td class="num">${i+1}</td><td class="col-name"><b>${esc(r.name)}</b></td><td class="num c-blue">${r.total}</td><td class="num c-ok">${r.onTime}</td><td class="num c-late">${r.delayed}</td><td class="num c-late">${r.delayPct}%</td><td class="num">${renderPerfCell(r.perf)}</td></tr>
   `).join('') || `<tr><td colspan="7" class="empty-cell">${noMatchMsg}</td></tr>`;
 
+  // ---------- Client & Branch Wise KM Summary (Dashboard + Vehicle Utilisation) ----------
+  const kmCBStats = buildClientBranchKmStats(rows);
+  const kmCBLabel = kmCBStats.length ? `(${kmCBStats.length} client-branch pairs)` : '';
+  $('dashKmCBCount').textContent = kmCBLabel;
+  $('dashKmCBTable').innerHTML = renderKmCBRows(kmCBStats, noMatchMsg, false);
+
   const clientRawRows = selectedClientFilter
     ? rows.filter(r => String(r.client || '').trim().toLowerCase() === selectedClientFilter.trim().toLowerCase())
     : rows;
@@ -3200,8 +3541,51 @@ function render(){
   renderArrivalReport(rows, noMatchMsg);
   renderActionPlan(rows, noMatchMsg);
 
-  $('vehicleCount').textContent = `(${vehicles.length})`;
-  $('utilisationTable').innerHTML = renderFullTabRows([...vehicles].sort((a,b) => b.total - a.total), noMatchMsg);
+  // ---------- Vehicle Utilisation Tab (14,000 KM Target + Client & Branch Filter) ----------
+  $('utilKmCBCount').textContent = kmCBLabel;
+  $('utilKmCBTable').innerHTML = renderKmCBRows(kmCBStats, noMatchMsg, true);
+
+  const utilBaseRows = selectedUtilCB
+    ? rows.filter(r => (r.client || 'Unknown') === selectedUtilCB.client && (r.branch || 'Unknown') === selectedUtilCB.branch)
+    : rows;
+  lastUtilCBRows = utilBaseRows;
+
+  const vehKmStats = buildVehicleKmStats(utilBaseRows);
+  const totalVeh = vehKmStats.length;
+  const totalTargetKm = totalVeh * KM_TARGET;
+  const totalCoveredKm = Math.round(vehKmStats.reduce((s, v) => s + v.coveredKm, 0) * 10) / 10;
+  const totalRemainKm = Math.max(0, Math.round((totalTargetKm - totalCoveredKm) * 10) / 10);
+  const achievedVeh = vehKmStats.filter(v => v.coveredKm >= KM_TARGET).length;
+  const overallUtilPct = pct(totalCoveredKm, totalTargetKm);
+  const avgKm = totalVeh ? Math.round((totalCoveredKm / totalVeh) * 10) / 10 : 0;
+
+  $('kmTotalVeh').textContent = totalVeh;
+  $('kmTotalTarget').textContent = `${fmtKm(totalTargetKm)} km`;
+  $('kmTotalCovered').textContent = `${fmtKm(totalCoveredKm)} km`;
+  $('kmAvgPerVeh').textContent = `Avg: ${fmtKm(avgKm)} km / vehicle`;
+  $('kmTotalRemain').textContent = `${fmtKm(totalRemainKm)} km`;
+  $('kmAchievedCnt').textContent = `Target Achieved: ${achievedVeh} / ${totalVeh} veh`;
+  $('kmOverallUtilPct').textContent = `${overallUtilPct}%`;
+
+  $('vehicleCount').textContent = selectedUtilCB
+    ? `(${totalVeh} vehicles · ${selectedUtilCB.client} / ${selectedUtilCB.branch})`
+    : `(${totalVeh} vehicles · Target 14,000 km)`;
+
+  $('utilisationTable').innerHTML = vehKmStats.map(v => `
+    <tr>
+      <td class="col-name"><b>${esc(v.name)}</b></td>
+      <td class="col-name">${esc(v.client)}</td>
+      <td class="col-name">${esc(v.branch)}</td>
+      <td class="num c-blue">${v.total}</td>
+      <td class="num c-ok">${v.onTime}</td>
+      <td class="num c-late">${v.delayed}</td>
+      <td class="num">${fmtKm(v.targetKm)}</td>
+      <td class="num c-ok"><b>${fmtKm(v.coveredKm)}</b></td>
+      <td class="num ${v.remainingKm > 0 ? 'c-amber' : 'c-ok'}">${fmtKm(v.remainingKm)}</td>
+      <td class="num">${renderKmUtilPill(v.utilPct)}</td>
+      <td class="num">${renderPerfCell(v.perf)}</td>
+    </tr>
+  `).join('') || `<tr><td colspan="11" class="empty-cell">${noMatchMsg}</td></tr>`;
 
   applyAllBoxSearches();
 }
@@ -3235,6 +3619,19 @@ $('delayCBTable').addEventListener('click', e => {
   render();
 });
 
+$('utilKmCBTable').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-ukmclient]');
+  if(!tr) return;
+  const client = tr.dataset.ukmclient || '';
+  const branch = tr.dataset.ukmbranch || '';
+  if(selectedUtilCB && selectedUtilCB.client === client && selectedUtilCB.branch === branch){
+    selectedUtilCB = null;
+  } else {
+    selectedUtilCB = { client, branch };
+  }
+  render();
+});
+
 $('arrFromDate').addEventListener('change', e => { arrFromDate = e.target.value; arrSelectedDate = ''; render(); });
 $('arrToDate').addEventListener('change', e => { arrToDate = e.target.value; arrSelectedDate = ''; render(); });
 $('arrResetBtn').addEventListener('click', () => {
@@ -3260,20 +3657,22 @@ const titleMap = {
   dashboard:'Dashboard', clients:'Client Performance', branches:'Branch Performance',
   delays:'Delay Report', routes:'Route Performance', arrivals:'Arrival Report',
   charts:'Charts — Performance Overview', actionplan:'Action Plan — Warning & Removal',
-  aianalysis:'AI Analysis — Delay Remarks', utilisation:'Vehicle Utilisation'
+  aianalysis:'AI Analysis — Delay Remarks', utilisation:'Vehicle Utilisation — Target 14,000 KM'
 };
 
 document.querySelectorAll('.navitem[data-page]').forEach(el => el.addEventListener('click', () => {
-  document.querySelectorAll('.navitem').forEach(x => x.classList.remove('active'));
+  document.querySelectorAll('.navitem').forEach(x => { x.classList.remove('active'); x.classList.remove('nav-pulse'); });
   el.classList.add('active');
+  void el.offsetWidth;
+  el.classList.add('nav-pulse');
   const page = el.dataset.page;
   Object.values(sectionMap).forEach(id => $(id).classList.add('hidden'));
   const target = $(sectionMap[page]);
   target.classList.remove('hidden');
   target.classList.remove('page-animate'); void target.offsetWidth; target.classList.add('page-animate');
   $('pageTitle').textContent = titleMap[page] || 'Dashboard';
-  if(page === 'charts'){ setTimeout(renderAllCharts, 40); }
-  else if(page === 'aianalysis'){ setTimeout(renderAIAnalysis, 40); }
+  if(page === 'charts'){ setTimeout(renderAllCharts, 80); }
+  else if(page === 'aianalysis'){ setTimeout(renderAIAnalysis, 80); }
 }));
 
 render();
