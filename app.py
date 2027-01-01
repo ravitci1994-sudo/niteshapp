@@ -218,8 +218,8 @@ AI_REASON_RULES: List[Tuple[str, Tuple[str, ...]]] = [
 ]
 
 DATA_DIR = os.path.dirname(os.path.abspath(__file__))
-SCHEMA_VERSION = 11
-SHARED_BACKUP_PATH = os.path.join(tempfile.gettempdir(), "fleet_dashboard_niteshapp_state_v11.json")
+SCHEMA_VERSION = 12
+SHARED_BACKUP_PATH = os.path.join(tempfile.gettempdir(), "fleet_dashboard_niteshapp_state_v12.json")
 STATE_LOCK = threading.Lock()
 
 
@@ -300,34 +300,76 @@ def find_late_hrs_key(keys: List[str]) -> Optional[str]:
     return None
 
 
-def find_km_key(keys: List[str]) -> Optional[str]:
-    skip_words = ("rate", "cost", "charge", "price", "amount", "rs", "inr", "target", "limit", "per km", "slab", "extra", "remark", "reason", "status", "diff")
-    norm_keys = [(k, norm_amp(k)) for k in keys]
+def _compact_header(s: object) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(s if s is not None else "").lower())
+
+
+def find_km_candidates(keys: List[str]) -> List[str]:
+    skip_words = (
+        "rate", "cost", "charge", "price", "amount", "rs", "inr",
+        "target", "limit", "per km", "perkm", "slab", "extra",
+        "remark", "reason", "status", "diff", "cpk", "freight",
+    )
+    candidates: List[str] = []
+    seen = set()
+
+    def add_cand(k: str) -> None:
+        if k not in seen:
+            seen.add(k)
+            candidates.append(k)
+
+    norm_keys = [(k, norm_amp(k), _compact_header(k)) for k in keys]
+
+    # Priority 1: Exact "KM" / "KMs" / "K.M." / "KM_2" etc.
+    for orig, nk, ck in norm_keys:
+        if any(sw in nk or sw in ck for sw in skip_words):
+            continue
+        if ck in ("km", "kms") or re.fullmatch(r"kms?_?\d*", ck):
+            add_cand(orig)
+
+    # Priority 2: Exact alias matches
     for a in KM_ALIASES:
-        for orig, nk in norm_keys:
-            if any(sw in nk for sw in skip_words):
+        ca = _compact_header(a)
+        for orig, nk, ck in norm_keys:
+            if any(sw in nk or sw in ck for sw in skip_words):
                 continue
-            if nk == a:
-                return orig
+            if nk == a or ck == ca:
+                add_cand(orig)
+
+    # Priority 3: Partial / word-boundary matches
     for a in KM_ALIASES:
         pat = re.compile(r"\b" + re.escape(a) + r"\b") if len(a) <= 3 else None
-        for orig, nk in norm_keys:
-            if any(sw in nk for sw in skip_words):
+        for orig, nk, ck in norm_keys:
+            if any(sw in nk or sw in ck for sw in skip_words):
                 continue
             matched = bool(pat.search(nk)) if pat else (a in nk)
-            if matched:
-                return orig
-    return None
+            if matched or ("km" in ck and len(ck) <= 18):
+                add_cand(orig)
+
+    return candidates
+
+
+def find_km_key(keys: List[str]) -> Optional[str]:
+    cands = find_km_candidates(keys)
+    return cands[0] if cands else None
 
 
 def parse_km_float(raw_val: object) -> float:
-    s = str(raw_val if raw_val is not None else "").strip().lower()
+    if raw_val is None:
+        return 0.0
+    if isinstance(raw_val, (int, float)):
+        return round(float(raw_val), 2) if float(raw_val) > 0 else 0.0
+    s = str(raw_val).strip().lower()
     if not s or s in BLANK_MARKERS:
         return 0.0
-    m = re.search(r"-?\d+(?:\.\d+)?", s.replace(",", ""))
+    s_clean = s.replace(",", "").replace(" ", "")
+    m = re.search(r"-?\d+(?:\.\d+)?", s_clean)
     if not m:
         return 0.0
-    val = float(m.group(0))
+    try:
+        val = float(m.group(0))
+    except ValueError:
+        return 0.0
     return round(val, 2) if val > 0 else 0.0
 
 
@@ -782,6 +824,16 @@ def parse_file_bytes(data: bytes, filename: str) -> Tuple[List[Dict[str, object]
         return [], f"{filename} read error ({exc}). Please save as .xlsx or .csv.", {}
 
     cleaned, meta = clean_rows(raw_dicts)
+    if cleaned and (low.endswith(".xlsx") or low.endswith(".xlsm")):
+        total_km_check = sum(float(r.get("km", 0) or 0) for r in cleaned)
+        if total_km_check <= 0:
+            try:
+                fb_dicts = parse_pandas_fallback(data, filename)
+                fb_cleaned, fb_meta = clean_rows(fb_dicts)
+                if fb_cleaned and sum(float(r.get("km", 0) or 0) for r in fb_cleaned) > 0:
+                    cleaned, meta = fb_cleaned, fb_meta
+            except Exception:
+                pass
     if not cleaned:
         skipped = int(meta.get("skipped_transit", "0") or 0)
         if skipped > 0:
@@ -794,12 +846,30 @@ def clean_rows(raw: List[Dict[str, str]]) -> Tuple[List[Dict[str, object]], Dict
     out: List[Dict[str, object]] = []
     skipped_transit = 0
     meta: Dict[str, str] = {"branch": "", "final_touch": "", "late_hrs": "", "km": "", "skipped_transit": "0"}
+    all_keys_ordered: List[str] = []
+    seen_all_keys = set()
+    for row_item in raw[:50]:
+        for rk in row_item.keys():
+            if rk not in seen_all_keys:
+                seen_all_keys.add(rk)
+                all_keys_ordered.append(rk)
+
+    km_candidates = find_km_candidates(all_keys_ordered)
+    best_km_key = km_candidates[0] if km_candidates else ""
+    if km_candidates and raw:
+        best_count = -1
+        for ck in km_candidates:
+            nz = sum(1 for r_item in raw if parse_km_float(r_item.get(ck, "")) > 0)
+            if nz > best_count:
+                best_count = nz
+                best_km_key = ck
+
     if raw:
-        sample_keys = list(raw[0].keys())
+        sample_keys = all_keys_ordered or list(raw[0].keys())
         meta["branch"] = find_ctrl_branch_key(sample_keys) or ""
         meta["final_touch"] = find_final_touch_key(sample_keys) or ""
         meta["late_hrs"] = find_late_hrs_key(sample_keys) or ""
-        meta["km"] = find_km_key(sample_keys) or ""
+        meta["km"] = best_km_key
 
     for x in raw:
         keys = list(x.keys())
@@ -855,8 +925,15 @@ def clean_rows(raw: List[Dict[str, str]]) -> Tuple[List[Dict[str, object]], Dict
         else:
             branch = get_val(x, "branch") or from_val or "Unknown"
 
-        km_key = find_km_key(keys)
-        km_val = parse_km_float(x.get(km_key, "")) if km_key is not None else 0.0
+        km_val = 0.0
+        if best_km_key and best_km_key in x:
+            km_val = parse_km_float(x.get(best_km_key, ""))
+        if km_val <= 0:
+            for cand_k in find_km_candidates(keys):
+                v_try = parse_km_float(x.get(cand_k, ""))
+                if v_try > 0:
+                    km_val = v_try
+                    break
 
         foreman = get_val(x, "foreman") or "Unassigned"
         delay_label = reason or late_hrs_display or ("Delayed" if is_delayed else "")
