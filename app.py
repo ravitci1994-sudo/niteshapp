@@ -1752,6 +1752,26 @@ td.col-name, th.col-name{
   .action-grid{grid-template-columns:repeat(2,1fr)}
   .km-kpi-grid{grid-template-columns:repeat(3,1fr)}
 }
+.voice-toolbar{
+  display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;
+  background:rgba(241,245,249,0.85);border:1px solid rgba(203,213,225,0.8);
+  border-radius:11px;padding:10px 12px;margin-bottom:12px;
+}
+.voice-btns{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.v-btn{
+  border:1px solid rgba(37,99,235,0.35);background:#ffffff;color:#1d4ed8;
+  border-radius:8px;padding:6px 11px;font-family:inherit;font-size:11.5px;font-weight:700;
+  cursor:pointer;transition:transform 0.35s ease, background 0.35s ease;
+}
+.v-btn:hover{background:#eff6ff;transform:translateY(-1px)}
+.v-btn.primary{background:linear-gradient(135deg,#2563eb,#0284c7);color:#fff;border:none}
+.v-btn.stop{background:#fee2e2;color:#b91c1c;border-color:rgba(220,38,38,0.35)}
+.v-status{font-size:11px;font-weight:700;color:#0f7651}
+.brief-script-box{
+  width:100%;min-height:130px;border:1px solid rgba(203,213,225,0.9);
+  background:rgba(255,255,255,0.92);border-radius:10px;padding:10px 12px;
+  font-family:inherit;font-size:12px;line-height:1.55;color:#17233b;resize:vertical;
+}
 @media(max-width:680px){
   .layout{flex-direction:column}
   .sidebar{
@@ -1795,6 +1815,7 @@ td.col-name, th.col-name{
     <div class="navitem" data-page="actionplan"><span class="ico">🎯</span><span>Action Plan</span></div>
     <div class="navitem" data-page="aianalysis"><span class="ico">✨</span><span>AI Analysis</span></div>
     <div class="navitem" data-page="utilisation"><span class="ico">🚚</span><span>Vehicle Utilisation</span></div>
+    <div class="navitem" data-page="dailybrief"><span class="ico">🎙️</span><span>Daily Brief</span></div>
   </nav>
 </aside>
 
@@ -1808,31 +1829,31 @@ td.col-name, th.col-name{
 
   <!-- MAIN DASHBOARD -->
   <section id="dashboard" class="page-animate">
-    <!-- STRONG BRANCH ESCALATION ALERT BOX -->
+    <!-- STRONG BRANCH ESCALATION ALERT BOX (PROFESSIONAL HINDI) -->
     <div class="alert-escalation" id="escalationAlertCard">
       <div class="alert-esc-head">
         <div class="alert-esc-title">
-          <span>🚨 URGENT BRANCH ESCALATION ALERT</span>
-          <span class="alert-esc-badge" id="alertOffenderBadge">0 Repeat Drivers (3+ Delays)</span>
+          <span>🚨 शाखा एस्केलेशन चेतावनी (अत्यावश्यक)</span>
+          <span class="alert-esc-badge" id="alertOffenderBadge">0 दोहराव चालक (3+ विलंब)</span>
         </div>
         <div class="alert-esc-controls">
-          <select id="alertBranchSelect" class="alert-esc-select" title="Select Branch to send strong escalation alert">
-            <option value="">All Branches</option>
+          <select id="alertBranchSelect" class="alert-esc-select" title="शाखा चुनें">
+            <option value="">सभी शाखाएं</option>
           </select>
-          <button type="button" class="wa-mini" onclick="shareEscalationAlert('wa')" title="Send Strong Alert on WhatsApp">__WA_ICON__</button>
-          <button type="button" class="mail-mini" onclick="shareEscalationAlert('mail')" title="Send Strong Alert via Mail">__MAIL_ICON__</button>
+          <button type="button" class="wa-mini" onclick="shareEscalationAlert('wa')" title="व्हाट्सएप पर चेतावनी भेजें">__WA_ICON__</button>
+          <button type="button" class="mail-mini" onclick="shareEscalationAlert('mail')" title="ईमेल पर चेतावनी भेजें">__MAIL_ICON__</button>
         </div>
       </div>
       <ul class="alert-esc-points">
-        <li><b>3 reminders dene ke baad bhi driver change kyu nahi huya?</b> Immediate explanation &amp; driver replacement required.</li>
-        <li><b>Performance pe aapka kya action plan hai?</b> Branch-wise concrete recovery plan share karein.</li>
-        <li><b>Delay driver blacklist kyu nahi ho raha hai?</b> Repeat offender (3+ delays) drivers ko turant blacklist karein.</li>
-        <li><b>Client ki taraf se route close karne ka reminder aa raha hai</b> — SLA breach hone par route loss ka risk hai.</li>
-        <li><b>Gadi ka proper checkup karwao before placement</b> — fuel, tyre, mechanical &amp; driver readiness dispatch se pehle verify karein.</li>
+        <li><b>3 अनुस्मारकों के बाद भी चालक क्यों नहीं बदला गया?</b> तत्काल स्पष्टीकरण एवं चालक प्रतिस्थापन अपेक्षित है।</li>
+        <li><b>प्रदर्शन सुधार हेतु आपकी क्या कार्ययोजना है?</b> शाखा-वार ठोस रिकवरी प्लान साझा करें।</li>
+        <li><b>विलंब करने वाले चालकों को ब्लैकलिस्ट क्यों नहीं किया जा रहा है?</b> बार-बार विलंब (3+ ट्रिप्स) वाले चालकों को तुरंत ब्लैकलिस्ट करें।</li>
+        <li><b>ग्राहक की ओर से रूट बंद करने का अनुस्मारक प्राप्त हो रहा है</b> — एसएलए उल्लंघन पर रूट समाप्त होने का गंभीर जोखिम है।</li>
+        <li><b>प्लेसमेंट से पूर्व वाहन का समुचित निरीक्षण कराएं</b> — ईंधन, टायर, यांत्रिक स्थिति और चालक की तत्परता प्रेषण से पहले सुनिश्चित करें।</li>
       </ul>
       <div class="alert-esc-meta">
-        <span id="alertOffenderList">Repeat Offender Vehicles (3+ Delays): —</span>
-        <span>Select Branch &amp; click WhatsApp / Mail icon to send strong escalation</span>
+        <span id="alertOffenderList">दोहराव विलंब वाहन (3+ विलंब): —</span>
+        <span>शाखा चुनें और व्हाट्सएप / ईमेल आइकन से चेतावनी भेजें</span>
       </div>
     </div>
 
@@ -2666,6 +2687,84 @@ td.col-name, th.col-name{
       </div>
     </div>
   </section>
+  <!-- DAILY BRIEF TAB (VOICE + WHATSAPP VOICE NOTE) -->
+  <section id="dailyBriefSection" class="hidden">
+    <div class="card section-gap">
+      <h3 class="section-title">
+        <span>🎙️ Daily Brief — समय फ़िल्टर (To Date) एवं समीक्षा</span>
+        <span class="title-right">
+          <span class="badge-count" id="briefTripCount"></span>
+          <button type="button" class="wa-mini" onclick="shareDailyBriefWhatsApp()" title="व्हाट्सएप पर टेक्स्ट भेजें">__WA_ICON__</button>
+          <button type="button" class="mail-mini" onclick="shareDailyBriefMail()" title="ईमेल पर भेजें">__MAIL_ICON__</button>
+        </span>
+      </h3>
+      <div class="date-filter-bar">
+        <div class="df-group">
+          <label class="df-label" for="briefFromDate">From Date</label>
+          <input type="date" id="briefFromDate" class="df-input">
+        </div>
+        <div class="df-group">
+          <label class="df-label" for="briefToDate">Top / To Date</label>
+          <input type="date" id="briefToDate" class="df-input">
+        </div>
+        <button type="button" id="briefResetBtn" class="df-reset">सभी तिथियां / रीसेट</button>
+      </div>
+      <div class="voice-toolbar">
+        <div class="voice-btns">
+          <button type="button" class="v-btn primary" onclick="speakDailyBrief()">🔊 बोलकर सुनाएं (Hindi)</button>
+          <button type="button" class="v-btn stop" onclick="stopDailyBriefSpeech()">⏹ रोकें</button>
+          <button type="button" class="v-btn" onclick="recordAndSendBriefVoiceWhatsApp()">🎤 वॉइस नोट रिकॉर्ड व व्हाट्सएप भेजें</button>
+          <button type="button" class="v-btn" onclick="copyDailyBriefText()">📋 स्क्रिप्ट कॉपी करें</button>
+        </div>
+        <span class="v-status" id="briefVoiceStatus">तैयार — बोलकर सुनने या वॉइस नोट भेजने के लिए क्लिक करें</span>
+      </div>
+      <textarea id="briefScriptBox" class="brief-script-box" readonly></textarea>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3 class="section-title"><span>🏢 शाखा समीक्षा (Branch Review)</span></h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th class="col-name">शाखा / नियंत्रक</th><th class="num">कुल</th><th class="num">समय पर</th><th class="num">विलंब</th><th class="num">प्रदर्शन %</th></tr></thead>
+            <tbody id="briefBranchTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="section-title"><span>🤝 ग्राहक समीक्षा (Client Review)</span></h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th class="col-name">ग्राहक</th><th class="num">कुल</th><th class="num">समय पर</th><th class="num">विलंब</th><th class="num">प्रदर्शन %</th></tr></thead>
+            <tbody id="briefClientTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h3 class="section-title"><span>🚚 चालक समीक्षा (Driver / Vehicle Review)</span></h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th class="col-name">वाहन / चालक</th><th class="num">कुल</th><th class="num">विलंब</th><th class="num">कुल किमी</th><th class="num">स्थिति</th></tr></thead>
+            <tbody id="briefDriverTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="section-title"><span>🛣️ मार्ग समीक्षा (Route Review)</span></h3>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th class="col-name">मार्ग (Route)</th><th class="num">कुल</th><th class="num">समय पर</th><th class="num">विलंब</th><th class="num">प्रदर्शन %</th></tr></thead>
+            <tbody id="briefRouteTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
 </div>
 
@@ -3154,28 +3253,28 @@ function shareEscalationAlert(channel){
     .filter(v => v.delayed >= 3)
     .sort((a, b) => b.delayed - a.delayed);
   const vehText = offenders.length
-    ? offenders.slice(0, 12).map(v => `• ${v.name} (${v.delayed} delays / ${v.total} trips)`).join('\n')
-    : '• Repeat delay vehicles flagged in Action Plan';
-  const branchTitle = branchSel || 'All Branches';
+    ? offenders.slice(0, 12).map(v => `• ${v.name} (${v.delayed} विलंब / ${v.total} ट्रिप)`).join('\n')
+    : '• एक्शन प्लान में चिह्नित विलंबित वाहन';
+  const branchTitle = branchSel || 'सभी शाखाएं';
   const lines = [
-    `*URGENT ESCALATION ALERT — ${branchTitle}*`,
+    `*अत्यावश्यक शाखा एस्केलेशन चेतावनी — ${branchTitle}*`,
     '',
-    'Dear Branch Team,',
+    'आदरणीय शाखा टीम,',
     '',
-    '1) *3 reminders dene ke baad bhi driver change kyu nahi huya?* Is par turant clarification aur replacement update dein.',
-    '2) *Performance pe aapka kya action plan hai?* Route-wise concrete action plan share karein.',
-    '3) *Delay driver blacklist kyu nahi ho raha hai?* Repeat offender (3+ delays) drivers ko turant blacklist kiya jaye.',
-    '4) *Client ki taraf se route close karne ka reminder aa raha hai* — lagatar delay se route loss ka direct risk hai.',
-    '5) *Gadi ka proper checkup karwao before placement* — mechanical, tyre, fuel aur driver readiness dispatch se pehle confirm karein.',
+    '1) *3 अनुस्मारकों के बाद भी चालक क्यों नहीं बदला गया?* कृपया तत्काल स्पष्टीकरण एवं चालक प्रतिस्थापन का विवरण दें।',
+    '2) *प्रदर्शन सुधार हेतु आपकी क्या कार्ययोजना है?* मार्ग-वार ठोस रिकवरी प्लान साझा करें।',
+    '3) *विलंब करने वाले चालकों को ब्लैकलिस्ट क्यों नहीं किया जा रहा है?* 3 या अधिक विलंब वाले चालकों को तुरंत ब्लैकलिस्ट किया जाए।',
+    '4) *ग्राहक की ओर से रूट बंद करने का अनुस्मारक प्राप्त हो रहा है* — लगातार विलंब से रूट समाप्त होने का गंभीर जोखिम है।',
+    '5) *प्लेसमेंट से पूर्व वाहन का समुचित निरीक्षण कराएं* — ईंधन, टायर, यांत्रिक स्थिति और चालक की तत्परता प्रेषण से पहले सुनिश्चित करें।',
     '',
-    `*Repeat Offender Vehicles (3+ Delays) — ${offenders.length}:*`,
+    `*दोहराव विलंब वाहन (3+ विलंब) — ${offenders.length}:*`,
     vehText,
     '',
-    'Please respond with immediate corrective action today.'
+    'कृपया आज ही सुधारात्मक कार्रवाई की रिपोर्ट प्रेषित करें।'
   ];
   const msg = lines.join('\n');
   if(channel === 'mail'){
-    openMailText(`URGENT ESCALATION: Driver Replacement & Performance Action Plan — ${branchTitle}`, msg, 'escalationAlertCard');
+    openMailText(`अत्यावश्यक एस्केलेशन: चालक प्रतिस्थापन एवं प्रदर्शन कार्ययोजना — ${branchTitle}`, msg, 'escalationAlertCard');
   } else {
     openWhatsAppText(msg);
   }
@@ -4239,6 +4338,7 @@ function render(){
     </tr>
   `).join('') || `<tr><td colspan="8" class="empty-cell">${noMatchMsg}</td></tr>`;
 
+  renderDailyBrief();
   applyAllBoxSearches();
 }
 
@@ -4301,12 +4401,154 @@ function updateEscalationAlertUI(){
     .filter(v => v.delayed >= 3)
     .sort((a, b) => b.delayed - a.delayed);
   if($('alertOffenderBadge')){
-    $('alertOffenderBadge').textContent = `${offenders.length} Repeat Drivers (3+ Delays)`;
+    $('alertOffenderBadge').textContent = `${offenders.length} दोहराव चालक (3+ विलंब)`;
   }
   if($('alertOffenderList')){
     $('alertOffenderList').textContent = offenders.length
-      ? `Repeat Offenders (3+ Delays): ${offenders.slice(0, 6).map(v => `${v.name} (${v.delayed})`).join(', ')}${offenders.length > 6 ? ` +${offenders.length - 6} more` : ''}`
-      : 'Repeat Offenders (3+ Delays): None in current selection';
+      ? `दोहराव विलंब वाहन (3+ विलंब): ${offenders.slice(0, 6).map(v => `${v.name} (${v.delayed})`).join(', ')}${offenders.length > 6 ? ` +${offenders.length - 6} अधिक` : ''}`
+      : 'दोहराव विलंब वाहन (3+ विलंब): वर्तमान चयन में कोई नहीं';
+  }
+}
+
+let briefFromDate = '';
+let briefToDate = '';
+let mediaRecorderRef = null;
+let audioChunksRef = [];
+
+function renderDailyBrief(){
+  if(!$('briefScriptBox')) return;
+  const filtered = allRows.filter(r => {
+    const d = getRowArrivalDate(r);
+    if(briefFromDate && (!d || d < briefFromDate)) return false;
+    if(briefToDate && (!d || d > briefToDate)) return false;
+    return true;
+  });
+
+  const total = filtered.length;
+  const delayed = filtered.filter(r => r.isDelayed).length;
+  const onTime = total - delayed;
+  const perf = pct(onTime, total);
+
+  const bStats = groupStats(filtered, 'branch').sort((a,b) => b.delayed - a.delayed || b.total - a.total);
+  const cStats = groupStats(filtered, 'client').sort((a,b) => b.delayed - a.delayed || b.total - a.total);
+  const rStats = groupStats(filtered, 'route').sort((a,b) => b.delayed - a.delayed || b.total - a.total);
+  const dStats = buildVehicleKmStats(filtered).sort((a,b) => b.delayed - a.delayed || b.coveredKm - a.coveredKm);
+
+  if($('briefTripCount')){
+    $('briefTripCount').textContent = `(${total} ट्रिप · समय पर ${perf}%)`;
+  }
+
+  $('briefBranchTable').innerHTML = bStats.map(x => `
+    <tr><td class="col-name"><b>${esc(x.name)}</b></td><td class="num c-blue">${x.total}</td><td class="num c-ok">${x.onTime}</td><td class="num c-late">${x.delayed}</td><td class="num">${renderPerfCell(x.perf)}</td></tr>
+  `).join('') || `<tr><td colspan="5" class="empty-cell">कोई डेटा नहीं</td></tr>`;
+
+  $('briefClientTable').innerHTML = cStats.map(x => `
+    <tr><td class="col-name"><b>${esc(x.name)}</b></td><td class="num c-blue">${x.total}</td><td class="num c-ok">${x.onTime}</td><td class="num c-late">${x.delayed}</td><td class="num">${renderPerfCell(x.perf)}</td></tr>
+  `).join('') || `<tr><td colspan="5" class="empty-cell">कोई डेटा नहीं</td></tr>`;
+
+  $('briefDriverTable').innerHTML = dStats.slice(0, 25).map(x => `
+    <tr><td class="col-name"><b>${esc(x.name)}</b></td><td class="num c-blue">${x.total}</td><td class="num c-late">${x.delayed}</td><td class="num c-ok">${fmtKm(x.coveredKm)}</td><td class="num">${x.delayed >= 3 ? '<span class="pill late">बदलाव / ब्लैकलिस्ट</span>' : (x.delayed === 2 ? '<span class="pill amber">चेतावनी</span>' : '<span class="pill ok">सामान्य</span>')}</td></tr>
+  `).join('') || `<tr><td colspan="5" class="empty-cell">कोई डेटा नहीं</td></tr>`;
+
+  $('briefRouteTable').innerHTML = rStats.slice(0, 25).map(x => `
+    <tr><td class="col-name"><b>${esc(x.name)}</b></td><td class="num c-blue">${x.total}</td><td class="num c-ok">${x.onTime}</td><td class="num c-late">${x.delayed}</td><td class="num">${renderPerfCell(x.perf)}</td></tr>
+  `).join('') || `<tr><td colspan="5" class="empty-cell">कोई डेटा नहीं</td></tr>`;
+
+  const topBranch = bStats[0] ? `${bStats[0].name} (${bStats[0].delayed} विलंब)` : 'कोई नहीं';
+  const topClient = cStats[0] ? `${cStats[0].name} (${cStats[0].perf}% प्रदर्शन)` : 'कोई नहीं';
+  const topDriver = dStats[0] ? `${dStats[0].name} (${dStats[0].delayed} विलंब)` : 'कोई नहीं';
+  const topRoute = rStats[0] ? `${rStats[0].name} (${rStats[0].delayed} विलंब)` : 'कोई नहीं';
+
+  const dateRangeTxt = (briefFromDate || briefToDate)
+    ? `${briefFromDate || 'शुरुआत'} से ${briefToDate || 'आज'} तक`
+    : 'सभी उपलब्ध तिथियां';
+
+  const script = [
+    `दैनिक समीक्षा ब्रीफ (${dateRangeTxt}): कुल ${total} बंद ट्रिप, ${onTime} समय पर यानी ${perf}% प्रदर्शन, और ${delayed} ट्रिप में विलंब।`,
+    `शाखा समीक्षा: सबसे अधिक विलंब ${topBranch} में दर्ज हुआ है।`,
+    `ग्राहक समीक्षा: प्रमुख ग्राहक ${topClient} है।`,
+    `चालक समीक्षा: ध्यान देने योग्य वाहन ${topDriver} है।`,
+    `मार्ग समीक्षा: सबसे अधिक प्रभावित मार्ग ${topRoute} है।`,
+    `अनुरोध: 3 अनुस्मारकों के बाद भी चालक न बदलने पर स्पष्टीकरण दें, ब्लैकलिस्ट प्रक्रिया पूरी करें और प्लेसमेंट से पहले वाहन का निरीक्षण करें।`
+  ].join('\n');
+  $('briefScriptBox').value = script;
+}
+
+function speakDailyBrief(){
+  const txt = $('briefScriptBox') ? $('briefScriptBox').value : '';
+  if(!txt){ return; }
+  if(!('speechSynthesis' in window)){
+    $('briefVoiceStatus').textContent = 'ब्राउज़र में स्पीच सपोर्ट उपलब्ध नहीं है।';
+    return;
+  }
+  window.speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(txt);
+  utter.lang = 'hi-IN';
+  utter.rate = 0.96;
+  utter.onstart = () => { $('briefVoiceStatus').textContent = '🔊 ब्रीफ बोला जा रहा है...'; };
+  utter.onend = () => { $('briefVoiceStatus').textContent = '✅ ब्रीफ पूर्ण हुआ।'; };
+  utter.onerror = () => { $('briefVoiceStatus').textContent = '⚠️ वॉइस प्लेबैक में समस्या आई।'; };
+  window.speechSynthesis.speak(utter);
+}
+
+function stopDailyBriefSpeech(){
+  if('speechSynthesis' in window) window.speechSynthesis.cancel();
+  $('briefVoiceStatus').textContent = '⏹ रोक दिया गया।';
+}
+
+function copyDailyBriefText(){
+  const txt = $('briefScriptBox') ? $('briefScriptBox').value : '';
+  if(!txt) return;
+  navigator.clipboard?.writeText(txt).catch(() => {});
+  $('briefVoiceStatus').textContent = '📋 स्क्रिप्ट कॉपी हो गई।';
+}
+
+function shareDailyBriefWhatsApp(){
+  const txt = $('briefScriptBox') ? $('briefScriptBox').value : '';
+  if(!txt) return;
+  openWhatsAppText(`*Daily Brief Review*\n\n${txt}`);
+}
+
+function shareDailyBriefMail(){
+  const txt = $('briefScriptBox') ? $('briefScriptBox').value : '';
+  if(!txt) return;
+  openMailText('Daily Brief — शाखा, ग्राहक, चालक एवं मार्ग समीक्षा', txt);
+}
+
+async function recordAndSendBriefVoiceWhatsApp(){
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined'){
+    $('briefVoiceStatus').textContent = 'इस ब्राउज़र में माइक्रोफोन रिकॉर्डिंग समर्थित नहीं है; टेक्स्ट व्हाट्सएप खोला जा रहा है।';
+    shareDailyBriefWhatsApp();
+    return;
+  }
+  if(mediaRecorderRef && mediaRecorderRef.state === 'recording'){
+    mediaRecorderRef.stop();
+    return;
+  }
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioChunksRef = [];
+    const rec = new MediaRecorder(stream);
+    mediaRecorderRef = rec;
+    rec.ondataavailable = e => { if(e.data && e.data.size > 0) audioChunksRef.push(e.data); };
+    rec.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      const blob = new Blob(audioChunksRef, { type: 'audio/webm' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Daily_Brief_Voice_Note_${fileStamp()}.webm`;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 200);
+      $('briefVoiceStatus').textContent = '🎤 वॉइस नोट डाउनलोड हो गया — व्हाट्सएप खुल रहा है, फ़ाइल अटैच करके भेजें।';
+      openWhatsAppText('कृपया संलग्न वॉइस नोट (Daily Brief Review) सुनें और आवश्यक कार्रवाई करें।');
+    };
+    rec.start();
+    $('briefVoiceStatus').textContent = '🔴 रिकॉर्डिंग जारी है... भेजने के लिए बटन दोबारा दबाएं।';
+  } catch(err){
+    $('briefVoiceStatus').textContent = 'माइक्रोफोन अनुमति नहीं मिली; टेक्स्ट व्हाट्सएप खोला जा रहा है।';
+    shareDailyBriefWhatsApp();
   }
 }
 
@@ -4340,13 +4582,15 @@ const sectionMap = {
   dashboard:'dashboard', clients:'clientsSection', branches:'branchesSection',
   delays:'delaysSection', routes:'routesSection', arrivals:'arrivalsSection',
   charts:'chartsSection', actionplan:'actionPlanSection', aianalysis:'aiAnalysisSection',
-  utilisation:'utilisationSection'
+  utilisation:'utilisationSection',
+  dailybrief:'dailyBriefSection'
 };
 const titleMap = {
   dashboard:'Dashboard', clients:'Client Performance', branches:'Branch Performance',
   delays:'Delay Report', routes:'Route Performance', arrivals:'Arrival Report',
   charts:'Charts — Performance Overview', actionplan:'Action Plan — Warning & Removal',
-  aianalysis:'AI Analysis — Delay Remarks', utilisation:'Vehicle Utilisation — Target 14,000 KM'
+  aianalysis:'AI Analysis — Delay Remarks', utilisation:'Vehicle Utilisation — Target 14,000 KM',
+  dailybrief:'Daily Brief — समीक्षा एवं वॉइस नोट'
 };
 
 document.querySelectorAll('.navitem[data-page]').forEach(el => el.addEventListener('click', () => {
@@ -4362,7 +4606,16 @@ document.querySelectorAll('.navitem[data-page]').forEach(el => el.addEventListen
   $('pageTitle').textContent = titleMap[page] || 'Dashboard';
   if(page === 'charts'){ setTimeout(renderAllCharts, 80); }
   else if(page === 'aianalysis'){ setTimeout(renderAIAnalysis, 80); }
+  else if(page === 'dailybrief'){ setTimeout(renderDailyBrief, 60); }
 }));
+$('briefFromDate')?.addEventListener('change', e => { briefFromDate = e.target.value; renderDailyBrief(); });
+$('briefToDate')?.addEventListener('change', e => { briefToDate = e.target.value; renderDailyBrief(); });
+$('briefResetBtn')?.addEventListener('click', () => {
+  briefFromDate = ''; briefToDate = '';
+  if($('briefFromDate')) $('briefFromDate').value = '';
+  if($('briefToDate')) $('briefToDate').value = '';
+  renderDailyBrief();
+});
 
 render();
 </script>
