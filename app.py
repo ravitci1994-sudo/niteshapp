@@ -3103,9 +3103,80 @@ function downloadCurrentDrawer(){
   exportTwoSheetExcel(summaryAOA, rawRowsToAOA(currentDrawerRows), currentDrawerFile);
 }
 
-// ---------- Per-Box WhatsApp Share Helpers ----------
-function openWhatsAppText(text){
-  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+// ---------- Per-Box WhatsApp Share Helpers (Auto Screenshot + Text) ----------
+function renderLinesToPngCanvas(lines, titleText){
+  const safeLines = (lines || []).map(l => String(l ?? '')).slice(0, 42);
+  const padX = 18;
+  const lineH = 22;
+  const maxChars = Math.max(24, ...safeLines.map(l => Math.min(l.length, 110)));
+  const totalW = Math.min(Math.max(maxChars * 7.2 + padX * 2, 560), 1400);
+  const totalH = Math.min(Math.max(safeLines.length * lineH + padX * 2 + 28, 160), 1200);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = totalW;
+  canvas.height = totalH;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, totalW, totalH);
+
+  ctx.fillStyle = '#0d162b';
+  ctx.font = 'bold 14px Segoe UI, Arial, sans-serif';
+  ctx.fillText(titleText || 'Fleet Dashboard Snapshot', padX, 26);
+
+  ctx.fillStyle = '#1e293b';
+  ctx.font = '12px Segoe UI, Arial, sans-serif';
+  let y = 52;
+  safeLines.forEach(line => {
+    if(y + lineH > totalH - 10) return;
+    ctx.fillText(line.slice(0, 125), padX, y);
+    y += lineH;
+  });
+  return canvas;
+}
+
+function autoScreenshotForWhatsApp(targetIdOrEl, titleText, textFallback){
+  try{
+    let canvas = null;
+    const el = typeof targetIdOrEl === 'string' ? $(targetIdOrEl) : targetIdOrEl;
+    if(el){
+      const tbl = el.tagName === 'TABLE' ? el : el.querySelector('table');
+      if(tbl){
+        canvas = renderTableToPngCanvas(tbl, titleText);
+      }
+    }
+    if(!canvas){
+      const lines = String(textFallback || '').split('\n');
+      canvas = renderLinesToPngCanvas(lines, titleText);
+    }
+    if(!canvas) return;
+
+    const pngUrl = canvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = pngUrl;
+    a.download = `WhatsApp_Screenshot_${fileStamp()}.png`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => a.remove(), 250);
+
+    if(navigator.clipboard && typeof ClipboardItem !== 'undefined' && canvas.toBlob){
+      canvas.toBlob(blob => {
+        if(blob){
+          navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).catch(() => {});
+        }
+      }, 'image/png');
+    }
+  } catch(e){}
+}
+
+function openWhatsAppText(text, targetIdOrEl = '', titleText = 'Fleet Dashboard'){
+  const cleanText = String(text || '');
+  autoScreenshotForWhatsApp(targetIdOrEl, titleText, cleanText);
+  const withNote = cleanText.includes('Screenshot')
+    ? cleanText
+    : cleanText + '\n\n(Screenshot PNG auto-downloaded & copied — paste/attach in WhatsApp)';
+  setTimeout(() => {
+    window.open(`https://wa.me/?text=${encodeURIComponent(withNote)}`, '_blank');
+  }, 350);
 }
 
 function formatAOAForWhatsApp(aoa, title){
@@ -3125,14 +3196,9 @@ function formatAOAForWhatsApp(aoa, title){
 }
 
 function shareTableWhatsApp(tableId, title){
-  const el = $(tableId);
   const msg = formatAOAForWhatsApp(tableToAOA(tableId), title);
   if(!msg){ alert('No data available in this box to share on WhatsApp.'); return; }
-  if(el){
-    captureElementPngDataURL(el, title);
-  }
-  const withNote = msg + '\n\n(Table screenshot PNG auto-downloaded — attach it in WhatsApp)';
-  setTimeout(() => openWhatsAppText(withNote), 350);
+  openWhatsAppText(msg, tableId, title);
 }
 
 function shareChartWhatsApp(chartId){
@@ -3144,7 +3210,7 @@ function shareChartWhatsApp(chartId){
     return;
   }
   const msg = formatAOAForWhatsApp(cache.summaryAOA, title);
-  if(msg) openWhatsAppText(msg);
+  if(msg) openWhatsAppText(msg, `chart-card-${chartId}`, title);
 }
 
 function shareDrawerWhatsApp(){
@@ -3168,7 +3234,7 @@ function shareTopSummaryWhatsApp(){
       return `• ${b}: *${c}* (${pct(c, delayed)}%)`;
     })
   ];
-  openWhatsAppText(lines.join('\n'));
+  openWhatsAppText(lines.join('\n'), 'overallTbl', 'Fleet Dashboard Summary');
 }
 
 function shareKmOverviewWhatsApp(){
@@ -3181,7 +3247,7 @@ function shareKmOverviewWhatsApp(){
     `Remaining KM: *${$('kmTotalRemain').textContent}*`,
     `Overall KM Util: *${$('kmOverallUtilPct').textContent}*`
   ];
-  openWhatsAppText(lines.join('\n'));
+  openWhatsAppText(lines.join('\n'), 'utilisationSection', 'Fleet KM Utilisation Overview');
 }
 
 function shareListWhatsApp(listId, title){
@@ -3189,7 +3255,7 @@ function shareListWhatsApp(listId, title){
   if(!ul) return;
   const items = [...ul.querySelectorAll('li')].map(li => `• ${li.textContent.replace(/\s+/g, ' ').trim()}`);
   if(!items.length) return;
-  openWhatsAppText([`*${title}*`, ...items].join('\n'));
+  openWhatsAppText([`*${title}*`, ...items].join('\n'), listId, title);
 }
 
 // ---------- Per-Box Mail Share Helpers ----------
@@ -3414,8 +3480,7 @@ function shareEscalationAlert(channel){
   if(channel === 'mail'){
     openMailText(`अत्यावश्यक एस्केलेशन: चालक प्रतिस्थापन एवं प्रदर्शन कार्ययोजना — ${branchTitle}`, msg, 'escalationAlertCard');
   } else {
-    if($('escalationAlertCard')) captureElementPngDataURL($('escalationAlertCard'));
-    openWhatsAppText(msg + '\n\n(Alert screenshot PNG auto-downloaded — attach it in WhatsApp)');
+    openWhatsAppText(msg, 'escalationAlertCard', `Escalation Alert — ${branchTitle}`);
   }
 }
 
@@ -4684,7 +4749,7 @@ function copyDailyBriefText(){
 function shareDailyBriefWhatsApp(){
   const txt = $('briefScriptBox') ? $('briefScriptBox').value : '';
   if(!txt) return;
-  openWhatsAppText(`*Daily Brief Review*\n\n${txt}`);
+  openWhatsAppText(`*Daily Brief Review*\n\n${txt}`, 'briefBranchTable', 'Daily Brief Review');
 }
 
 function shareDailyBriefMail(){
