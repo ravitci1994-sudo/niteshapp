@@ -8,6 +8,11 @@ import threading
 import xml.etree.ElementTree as ET
 import zipfile
 from datetime import datetime, timedelta
+import base64
+import smtplib
+from email.mime.image import MIMEImage
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 from typing import Dict, List, Optional, Tuple
 
 import streamlit as st
@@ -231,6 +236,98 @@ DATA_DIR = os.path.dirname(os.path.abspath(__file__))
 SCHEMA_VERSION = 13
 SHARED_BACKUP_PATH = os.path.join(tempfile.gettempdir(), "fleet_dashboard_niteshapp_state_v13.json")
 STATE_LOCK = threading.Lock()
+
+
+
+
+DEFAULT_GMAIL_SENDER = "ravitci1994@gmail.com"
+
+
+def get_gmail_config() -> Tuple[str, str, str]:
+    sender = DEFAULT_GMAIL_SENDER
+    app_pw = ""
+    default_to = ""
+    try:
+        g = st.secrets.get("gmail", {})
+        sender = str(g.get("sender_email") or sender).strip()
+        app_pw = str(g.get("app_password") or "").replace(" ", "").strip()
+        default_to = str(g.get("default_to") or "").strip()
+    except Exception:
+        pass
+    if not sender:
+        sender = os.environ.get("GMAIL_SENDER", DEFAULT_GMAIL_SENDER).strip()
+    if not app_pw:
+        app_pw = os.environ.get("GMAIL_APP_PASSWORD", "").replace(" ", "").strip()
+    if not default_to:
+        default_to = os.environ.get("GMAIL_DEFAULT_TO", "").strip()
+    return sender, app_pw, default_to
+
+
+def send_gmail_with_screenshot(
+    to_email: str,
+    subject: str,
+    text_body: str,
+    png_data_url: str = "",
+) -> Tuple[bool, str]:
+    sender, app_pw, _ = get_gmail_config()
+    if not app_pw:
+        return False, "Gmail App Password missing. Add [gmail] app_password in Streamlit Secrets (.streamlit/secrets.toml)."
+    recipients = [e.strip() for e in str(to_email or "").replace(";", ",").split(",") if e.strip()]
+    if not recipients:
+        return False, "Recipient email address is required."
+
+    msg = MIMEMultipart("related")
+    msg["From"] = sender
+    msg["To"] = ", ".join(recipients)
+    msg["Subject"] = subject
+
+    alt = MIMEMultipart("alternative")
+    alt.attach(MIMEText(text_body, "plain", "utf-8"))
+
+    safe_html_text = (
+        text_body.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\n", "<br>")
+    )
+
+    has_img = False
+    img_bytes = b""
+    if png_data_url and "base64," in png_data_url:
+        try:
+            b64_part = png_data_url.split("base64,", 1)[1]
+            img_bytes = base64.b64decode(b64_part)
+            has_img = len(img_bytes) > 100
+        except Exception:
+            has_img = False
+
+    if has_img:
+        html_body = (
+            f'<div style="font-family:Segoe UI,Arial,sans-serif;font-size:13px;color:#17233b;">'
+            f'<div style="margin-bottom:12px;">{safe_html_text}</div>'
+            f'<div style="border:1px solid #cbd5e1;border-radius:10px;padding:8px;background:#f8fafc;display:inline-block;">'
+            f'<img src="cid:table_snap" alt="Table Screenshot" style="max-width:100%;height:auto;border-radius:6px;display:block;" />'
+            f'</div></div>'
+        )
+    else:
+        html_body = f'<div style="font-family:Segoe UI,Arial,sans-serif;font-size:13px;color:#17233b;">{safe_html_text}</div>'
+
+    alt.attach(MIMEText(html_body, "html", "utf-8"))
+    msg.attach(alt)
+
+    if has_img:
+        image_part = MIMEImage(img_bytes, _subtype="png")
+        image_part.add_header("Content-ID", "<table_snap>")
+        image_part.add_header("Content-Disposition", "inline", filename="fleet_table_snapshot.png")
+        msg.attach(image_part)
+
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=25) as server:
+            server.login(sender, app_pw)
+            server.send_message(msg)
+        return True, f"Sent via Gmail ({sender}) to {', '.join(recipients)}"
+    except Exception as exc:
+        return False, f"Gmail send failed: {exc}"
 
 
 def classify_one_word_reason(remark: str) -> str:
@@ -1165,6 +1262,20 @@ def render_file_controls() -> None:
                     shared_state.update({"rows": re_rows, "meta": re_meta})
                     save_backup(shared_state)
                 safe_rerun()
+
+    gmail_sender, gmail_pw, gmail_default_to = get_gmail_config()
+    with st.expander("✉️ Direct Gmail Send (with Table Screenshot)", expanded=False):
+        st.caption(f"Sender: `{gmail_sender}` | Status: `{'Ready (App Password set)' if gmail_pw else 'App Password needed in Secrets'}`")
+        mail_to = st.text_input("To Email(s)", value=st.session_state.get("mail_to", gmail_default_to), placeholder="branch@company.com", key="mail_to_inp")
+        mail_subj = st.text_input("Subject", value=st.session_state.get("mail_subj", "Fleet Dashboard Report"), key="mail_subj_inp")
+        mail_body = st.text_area("Message / Summary", value=st.session_state.get("mail_body", ""), height=100, key="mail_body_inp")
+        mail_snap_b64 = st.text_area("Table Screenshot (auto-captured PNG base64 or paste)", value=st.session_state.get("mail_snap", ""), height=60, key="mail_snap_inp")
+        if st.button("📨 Send Gmail Now", key="btn_send_gmail_smtp"):
+            ok, info = send_gmail_with_screenshot(mail_to, mail_subj, mail_body, mail_snap_b64)
+            if ok:
+                st.success(info)
+            else:
+                st.error(info)
 
     c1, c2 = st.columns(2)
     with c1:
@@ -2918,15 +3029,56 @@ function shareListWhatsApp(listId, title){
 }
 
 // ---------- Per-Box Mail Share Helpers ----------
-function openMailText(subject, body){
+function captureElementPngDataURL(el){
+  try{
+    if(!el) return '';
+    const rect = el.getBoundingClientRect();
+    const w = Math.min(Math.max(Math.round(rect.width || 900), 480), 1400);
+    const h = Math.min(Math.max(Math.round(rect.height || 260), 140), 1200);
+    const clone = el.cloneNode(true);
+    clone.querySelectorAll('button,input,select').forEach(n => n.remove());
+    const xhtml = new XMLSerializer().serializeToString(clone);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="font-family:Segoe UI,Arial,sans-serif;background:#ffffff;padding:10px;color:#17233b;font-size:11px;">${xhtml}</div></foreignObject></svg>`;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    const img = new Image();
+    const svgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    img.onload = () => {
+      try{
+        ctx.drawImage(img, 0, 0);
+        const pngUrl = canvas.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.href = pngUrl;
+        a.download = `Fleet_Table_Snapshot_${fileStamp()}.png`;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => a.remove(), 150);
+      } catch(e){}
+    };
+    img.src = svgUrl;
+    return svgUrl;
+  } catch(e){
+    return '';
+  }
+}
+
+function openMailText(subject, body, sourceElId = ''){
   const cleanBody = String(body || '').replace(/\*/g, '');
-  window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(cleanBody)}`;
+  if(sourceElId && $(sourceElId)){
+    captureElementPngDataURL($(sourceElId));
+  }
+  const mailtoUrl = `mailto:ravitci1994@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(cleanBody)}`;
+  window.open(mailtoUrl, '_blank');
 }
 
 function shareTableMail(tableId, title){
   const msg = formatAOAForWhatsApp(tableToAOA(tableId), title);
   if(!msg){ alert('No data available in this box to send via Mail.'); return; }
-  openMailText(`Fleet Dashboard — ${title}`, msg);
+  openMailText(`Fleet Dashboard — ${title}`, msg, tableId);
 }
 
 function shareChartMail(chartId){
@@ -3023,7 +3175,7 @@ function shareEscalationAlert(channel){
   ];
   const msg = lines.join('\n');
   if(channel === 'mail'){
-    openMailText(`URGENT ESCALATION: Driver Replacement & Performance Action Plan — ${branchTitle}`, msg);
+    openMailText(`URGENT ESCALATION: Driver Replacement & Performance Action Plan — ${branchTitle}`, msg, 'escalationAlertCard');
   } else {
     openWhatsAppText(msg);
   }
