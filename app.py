@@ -13,16 +13,26 @@ from typing import Dict, List, Optional, Tuple
 import streamlit as st
 import streamlit.components.v1 as components
 
-st.set_page_config(page_title="Fleet Dashboard", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(
+    page_title="Fleet Dashboard",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
 
-# ---------- Light Aurora Styling & Single Compact File Icon ----------
+# ---------- Light Aurora Styling & Compact File Icon ----------
 st.markdown(
     """
     <style>
-      #MainMenu, footer, header[data-testid="stHeader"], [data-testid="stToolbar"], [data-testid="stSidebar"] {
+      #MainMenu,
+      footer,
+      header[data-testid="stHeader"],
+      [data-testid="stToolbar"],
+      [data-testid="stSidebar"] {
         display: none !important;
       }
-      .stApp, [data-testid="stAppViewContainer"], section[data-testid="stMain"] {
+      .stApp,
+      [data-testid="stAppViewContainer"],
+      section[data-testid="stMain"] {
         background:
           radial-gradient(circle at 12% 14%, rgba(96,165,250,0.34), transparent 38%),
           radial-gradient(circle at 86% 18%, rgba(167,139,250,0.28), transparent 40%),
@@ -31,44 +41,84 @@ st.markdown(
         color: #17233b !important;
         overflow-x: hidden !important;
       }
-      .block-container, section[data-testid="stMain"] .block-container {
-        padding: 6px 12px 4px !important; margin: 0 !important; max-width: 100% !important; width: 100% !important;
+      .block-container,
+      section[data-testid="stMain"] .block-container {
+        padding: 6px 12px 4px !important;
+        margin: 0 !important;
+        max-width: 100% !important;
+        width: 100% !important;
       }
-      [data-testid="stVerticalBlock"] { gap: 0.35rem !important; }
-      [data-testid="stPopover"] { width: fit-content !important; display: inline-block !important; }
+      [data-testid="stVerticalBlock"] {
+        gap: 0.35rem !important;
+      }
+      [data-testid="stPopover"] {
+        width: fit-content !important;
+        display: inline-block !important;
+      }
       [data-testid="stPopover"] > button {
-        width: 38px !important; min-width: 38px !important; height: 36px !important; padding: 0 !important;
-        border-radius: 10px !important; background: rgba(255,255,255,0.88) !important;
-        border: 1px solid rgba(37,99,235,0.38) !important; color: #17233b !important; font-size: 16px !important;
+        width: 38px !important;
+        min-width: 38px !important;
+        height: 36px !important;
+        padding: 0 !important;
+        border-radius: 10px !important;
+        background: rgba(255,255,255,0.88) !important;
+        border: 1px solid rgba(37,99,235,0.38) !important;
+        color: #17233b !important;
+        font-size: 16px !important;
         box-shadow: 0 4px 14px -6px rgba(23,35,59,0.24) !important;
-        display: inline-flex !important; align-items: center !important; justify-content: center !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
       }
-      [data-testid="stPopover"] > button:hover { background: #ffffff !important; border-color: #2563eb !important; }
-      [data-testid="stPopover"] > button svg { display: none !important; }
+      [data-testid="stPopover"] > button:hover {
+        background: #ffffff !important;
+        border-color: #2563eb !important;
+      }
+      [data-testid="stPopover"] > button svg {
+        display: none !important;
+      }
       [data-testid="stPopoverBody"] {
-        background: rgba(255,255,255,0.97) !important; color: #17233b !important;
-        border-radius: 12px !important; border: 1px solid rgba(203,213,225,0.9) !important;
+        background: rgba(255,255,255,0.97) !important;
+        color: #17233b !important;
+        border-radius: 12px !important;
+        border: 1px solid rgba(203,213,225,0.9) !important;
       }
-      [data-testid="stPopoverBody"] * { color: #17233b !important; }
+      [data-testid="stPopoverBody"] * {
+        color: #17233b !important;
+      }
       [data-testid="stFileUploader"] section {
-        background: rgba(241,245,249,0.92) !important; border: 1px dashed rgba(37,99,235,0.45) !important; border-radius: 10px !important;
+        background: rgba(241,245,249,0.92) !important;
+        border: 1px dashed rgba(37,99,235,0.45) !important;
+        border-radius: 10px !important;
       }
       [data-testid="stFileUploader"] section * { color: #1e293b !important; }
       [data-testid="stFileUploader"] button {
-        background: linear-gradient(135deg,#2563eb,#0284c7) !important; color: #ffffff !important;
-        border: none !important; border-radius: 8px !important; font-weight: 700 !important;
+        background: linear-gradient(135deg,#2563eb,#0284c7) !important;
+        color: #ffffff !important;
+        border: none !important;
+        border-radius: 8px !important;
+        font-weight: 700 !important;
       }
       div.stButton > button {
-        width: 100% !important; border-radius: 9px !important; font-weight: 700 !important; font-size: 12px !important;
-        padding: 0.4rem 0.8rem !important; border: 1px solid rgba(229,72,77,0.3) !important;
-        background: rgba(255,235,238,0.95) !important; color: #b4232b !important;
+        width: 100% !important;
+        border-radius: 9px !important;
+        font-weight: 700 !important;
+        font-size: 12px !important;
+        padding: 0.4rem 0.8rem !important;
+        border: 1px solid rgba(229,72,77,0.3) !important;
+        background: rgba(255,235,238,0.95) !important;
+        color: #b4232b !important;
       }
       iframe {
-        width: 100% !important; border: none !important; border-radius: 14px !important;
-        display: block !important; box-shadow: 0 10px 28px -16px rgba(15,23,42,0.22) !important;
+        width: 100% !important;
+        border: none !important;
+        border-radius: 14px !important;
+        display: block !important;
+        box-shadow: 0 10px 28px -16px rgba(15,23,42,0.22) !important;
       }
       @media (max-width: 680px) {
-        .block-container, section[data-testid="stMain"] .block-container { padding: 5px 6px 2px !important; }
+        .block-container,
+        section[data-testid="stMain"] .block-container { padding: 5px 6px 2px !important; }
         iframe { border-radius: 12px !important; }
       }
     </style>
@@ -82,6 +132,7 @@ CTRL_BRANCH_ALIASES: List[str] = [
     "controling staff", "controlling person name", "controlling person",
     "controlling name", "controlling branch", "controlling",
 ]
+
 FINAL_TOUCH_ALIASES: List[str] = [
     "final touching reporting date and time", "final touching reporting date time",
     "final touching reporting date", "final touching reported date and time",
@@ -89,10 +140,13 @@ FINAL_TOUCH_ALIASES: List[str] = [
     "final touching date and time", "final touching date time",
     "final touching date", "final touching time", "final touching",
 ]
+
 LATE_HRS_ALIASES: List[str] = [
     "late hrs", "late hr", "late hours", "late hour", "latehrs",
-    "delay hrs", "delay hr", "delay hours", "delay hour", "late time", "late duration",
+    "delay hrs", "delay hr", "delay hours", "delay hour",
+    "late time", "late duration",
 ]
+
 ALIAS: Dict[str, List[str]] = {
     "client": ["client", "client name", "customer", "customer name", "party", "party name", "account"],
     "branch": [*CTRL_BRANCH_ALIASES, "branch name", "branch", "origin branch", "origin", "from", "ro", "hub", "location"],
@@ -116,6 +170,7 @@ NOT_REPORTED_MARKERS = BLANK_MARKERS | {
     "0", "0.0", "00:00", "0:00", "00:00:00",
     "pending", "not reported", "in transit", "in-transit", "running", "open", "tbd",
 }
+
 DATE_PATTERN = re.compile(
     r"(?:\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b"
     r"|\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b"
@@ -126,12 +181,14 @@ DATE_PATTERN = re.compile(
 TIME_PATTERN = re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm)?\b", re.I)
 DELAY_KEYWORDS = ("delay", "late", "breakdown", "jam", "leak", "rest", "tyre", "rain", "congestion", "sickness")
 HEADER_HINT_WORDS = {w for vals in ALIAS.values() for p in vals for w in p.split() if len(w) >= 2}
+
 MONTH_MAP = {
     "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
     "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6, "jul": 7, "july": 7,
     "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
     "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
 }
+
 AI_REASON_RULES: List[Tuple[str, Tuple[str, ...]]] = [
     ("Tyre", ("tyre", "tire", "puncture", "puncher", "wheel", "flat")),
     ("Breakdown", ("breakdown", "break down", "engine", "mechanical", "fault", "radiator", "clutch", "gear", "axle", "battery", "brake", "belt", "coolant", "leak", "repair", "workshop", "mechanic", "wire", "shaft")),
@@ -160,19 +217,22 @@ def classify_one_word_reason(remark: str) -> str:
     if not txt or txt in BLANK_MARKERS or txt in {"delayed", "delay", "late"}:
         return "Unspecified"
     for label, keywords in AI_REASON_RULES:
-        if any(kw in txt for kw in keywords):
-            return label
+        for kw in keywords:
+            if kw in txt:
+                return label
     return "Other"
 
 
 def norm(s: object) -> str:
     raw = str(s if s is not None else "").strip().lower()
-    return re.sub(r"\s+", " ", re.sub(r"[_.\-:()]+", " ", raw)).strip()
+    raw = re.sub(r"[_.\-:()]+", " ", raw)
+    return re.sub(r"\s+", " ", raw).strip()
 
 
 def norm_amp(s: object) -> str:
     raw = norm(s).replace("&", " and ").replace("/", " ")
-    return re.sub(r"\s+", " ", re.sub(r"\bdt\b", "date", raw)).strip()
+    raw = re.sub(r"\bdt\b", "date", raw)
+    return re.sub(r"\s+", " ", raw).strip()
 
 
 def find_ctrl_branch_key(keys: List[str]) -> Optional[str]:
@@ -191,29 +251,37 @@ def find_ctrl_branch_key(keys: List[str]) -> Optional[str]:
 
 
 def find_final_touch_key(keys: List[str]) -> Optional[str]:
-    skip = ("remark", "reason", "status", "location", "hub", "branch", "place", "city")
+    skip_words = ("remark", "reason", "status", "location", "hub", "branch", "place", "city")
     norm_keys = [(k, norm_amp(k)) for k in keys]
     for a in FINAL_TOUCH_ALIASES:
         for orig, nk in norm_keys:
-            if not any(sw in nk for sw in skip) and nk == a:
+            if any(sw in nk for sw in skip_words):
+                continue
+            if nk == a:
                 return orig
     for a in FINAL_TOUCH_ALIASES:
         for orig, nk in norm_keys:
-            if not any(sw in nk for sw in skip) and a in nk:
+            if any(sw in nk for sw in skip_words):
+                continue
+            if a in nk:
                 return orig
     return None
 
 
 def find_late_hrs_key(keys: List[str]) -> Optional[str]:
-    skip = ("reason", "remark", "flag", "status", "comment")
+    skip_words = ("reason", "remark", "flag", "status", "comment")
     norm_keys = [(k, norm(k)) for k in keys]
     for a in LATE_HRS_ALIASES:
         for orig, nk in norm_keys:
-            if not any(sw in nk for sw in skip) and nk == a:
+            if any(sw in nk for sw in skip_words):
+                continue
+            if nk == a:
                 return orig
     for a in LATE_HRS_ALIASES:
         for orig, nk in norm_keys:
-            if not any(sw in nk for sw in skip) and a in nk:
+            if any(sw in nk for sw in skip_words):
+                continue
+            if a in nk:
                 return orig
     for orig, nk in norm_keys:
         if nk == "late":
@@ -229,18 +297,19 @@ def get_val(row: Dict[str, object], key: str) -> str:
             if key == "foreman" and ("controlling" in nk or "controling" in nk):
                 continue
             if nk == a:
-                v = str(row.get(orig, "") or "").strip()
-                if v:
-                    return v
+                v = row.get(orig, "")
+                if str(v if v is not None else "").strip() != "":
+                    return str(v).strip()
     for a in wanted:
         pat = re.compile(r"\b" + re.escape(a) + r"\b") if len(a) <= 3 else None
         for orig, nk in norm_keys:
             if key == "foreman" and ("controlling" in nk or "controling" in nk):
                 continue
-            if (bool(pat.search(nk)) if pat else (a in nk)):
-                v = str(row.get(orig, "") or "").strip()
-                if v:
-                    return v
+            matched = bool(pat.search(nk)) if pat else (a in nk)
+            if matched:
+                v = row.get(orig, "")
+                if str(v if v is not None else "").strip() != "":
+                    return str(v).strip()
     return ""
 
 
@@ -254,13 +323,16 @@ def parse_time(v: object) -> Optional[int]:
         num = float(s)
         if 0 <= num < 1:
             return round(num * 1440) % 1440
-        frac = num - int(num)
-        return round(frac * 1440) % 1440 if (num >= 1 and frac > 0.0001) else None
+        if num >= 1:
+            frac = num - int(num)
+            if frac > 0.0001:
+                return round(frac * 1440) % 1440
+            return None
     m = re.search(r"(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)?", s.lower())
     if not m:
         return None
     h, mn, ap = int(m.group(1)), int(m.group(2)), m.group(3)
-    if not (0 <= mn <= 59):
+    if mn < 0 or mn > 59:
         return None
     if ap == "pm":
         if h > 12:
@@ -300,9 +372,13 @@ def delay_minutes(planned: Optional[int], actual: Optional[int]) -> Optional[int
 
 def parse_late_hours_float(raw_val: str) -> float:
     s = str(raw_val if raw_val is not None else "").strip().lower()
-    if not s or s in BLANK_MARKERS or re.match(r"^(?:1899-12-30|1900-01-00)\s+00:00(?::00)?$", s):
+    if not s or s in BLANK_MARKERS:
         return 0.0
-    if s in {"on time", "ontime", "on-time", "no delay", "no", "ok", "nil", "zero"} or (s.startswith("-") and re.search(r"\d", s)):
+    if re.match(r"^(?:1899-12-30|1900-01-00)\s+00:00(?::00)?$", s):
+        return 0.0
+    if s in {"on time", "ontime", "on-time", "no delay", "no", "ok", "nil", "zero"}:
+        return 0.0
+    if s.startswith("-") and re.search(r"\d", s):
         return 0.0
     tm = re.search(r"(\d+):(\d{2})(?::(\d{2}))?", s)
     if tm:
@@ -315,7 +391,9 @@ def parse_late_hours_float(raw_val: str) -> float:
     if m_min:
         return round(float(m_min.group(1)) / 60.0, 2)
     nums = re.findall(r"\d+(?:\.\d+)?", s.replace(",", ""))
-    return round(float(nums[0]), 2) if nums else 0.0
+    if nums:
+        return round(float(nums[0]), 2)
+    return 0.0
 
 
 def get_delay_band(late_hours: float) -> str:
@@ -334,12 +412,16 @@ def get_delay_band(late_hours: float) -> str:
 
 def normalize_ft_display(raw_val: object) -> str:
     s = str(raw_val if raw_val is not None else "").strip()
-    if s and re.fullmatch(r"\d+(?:\.\d+)?", s):
+    if not s:
+        return ""
+    if re.fullmatch(r"\d+(?:\.\d+)?", s):
         num = float(s)
         if 30000 <= num <= 90000:
             total_secs = round(num * 86400)
             dt = datetime(1899, 12, 30) + timedelta(seconds=total_secs)
-            return dt.strftime("%d-%m-%Y %H:%M") if (total_secs % 86400) else dt.strftime("%d-%m-%Y")
+            if (total_secs % 86400) != 0:
+                return dt.strftime("%d-%m-%Y %H:%M")
+            return dt.strftime("%d-%m-%Y")
     return s
 
 
@@ -363,16 +445,18 @@ def extract_iso_date(ft_str: str) -> str:
             return f"{y:04d}-{mo:02d}-{d:02d}"
     m = re.search(r"\b(\d{1,2})[-\s](jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[-\s,]+(\d{2,4})\b", s, re.I)
     if m:
-        d, mo, y = int(m.group(1)), MONTH_MAP.get(m.group(2).lower(), 0), int(m.group(3))
+        d, mon_s, y = int(m.group(1)), m.group(2).lower(), int(m.group(3))
         if y < 100:
             y += 2000
+        mo = MONTH_MAP.get(mon_s, 0)
         if mo and 1 <= d <= 31:
             return f"{y:04d}-{mo:02d}-{d:02d}"
     m = re.search(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+(\d{1,2})[,\s]+(\d{2,4})\b", s, re.I)
     if m:
-        mo, d, y = MONTH_MAP.get(m.group(1).lower(), 0), int(m.group(2)), int(m.group(3))
+        mon_s, d, y = m.group(1).lower(), int(m.group(2)), int(m.group(3))
         if y < 100:
             y += 2000
+        mo = MONTH_MAP.get(mon_s, 0)
         if mo and 1 <= d <= 31:
             return f"{y:04d}-{mo:02d}-{d:02d}"
     return ""
@@ -381,7 +465,11 @@ def extract_iso_date(ft_str: str) -> str:
 def is_final_touch_reported(raw_val: str) -> bool:
     s = normalize_ft_display(raw_val)
     low = s.lower()
-    if low in NOT_REPORTED_MARKERS or re.match(r"^(?:1899-12-30|1900-01-00)\s+00:00(?::00)?$", low) or re.fullmatch(r"0{1,2}:0{2}(?::0{2})?", low):
+    if low in NOT_REPORTED_MARKERS:
+        return False
+    if re.match(r"^(?:1899-12-30|1900-01-00)\s+00:00(?::00)?$", low):
+        return False
+    if re.fullmatch(r"0{1,2}:0{2}(?::0{2})?", low):
         return False
     return bool(TIME_PATTERN.search(s) or DATE_PATTERN.search(s))
 
@@ -417,23 +505,40 @@ def _classify_num_fmt(fmt_id: int, custom_fmts: Dict[int, str]) -> str:
     code = custom_fmts.get(fmt_id, "")
     if not code:
         return "number"
-    cleaned = re.sub(r"\\.", "", re.sub(r'"[^"]*"', "", code.split(";", 1)[0].lower()))
-    cleaned = re.sub(r"\[[^\]]*\]", lambda m: m.group(0) if re.fullmatch(r"\[(?:h+|m+|s+)\]", m.group(0)) else "", cleaned)
-    has_date, has_time = bool(re.search(r"[yd]", cleaned)), bool(re.search(r"(?:h|s|am/pm|\[h+\]|\[m+\])", cleaned))
+    first_section = code.split(";", 1)[0].lower()
+    cleaned = re.sub(r'"[^"]*"', "", first_section)
+    cleaned = re.sub(r"\\.", "", cleaned)
+    cleaned = re.sub(
+        r"\[[^\]]*\]",
+        lambda m: m.group(0) if re.fullmatch(r"\[(?:h+|m+|s+)\]", m.group(0)) else "",
+        cleaned,
+    )
+    has_date = bool(re.search(r"[yd]", cleaned))
+    has_time = bool(re.search(r"(?:h|s|am/pm|\[h+\]|\[m+\])", cleaned))
     if has_date and has_time:
         return "datetime"
-    return "date" if has_date else ("time" if has_time else "number")
+    if has_date:
+        return "date"
+    if has_time:
+        return "time"
+    return "number"
 
 
 def _format_excel_num(val_float: float, fmt_kind: str) -> str:
     if fmt_kind == "time":
         total_mins = round(abs(val_float) * 1440)
-        return f"{'-' if val_float < 0 else ''}{total_mins // 60:02d}:{total_mins % 60:02d}"
+        sign = "-" if val_float < 0 else ""
+        return f"{sign}{total_mins // 60:02d}:{total_mins % 60:02d}"
     if fmt_kind in ("date", "datetime") and 1 <= val_float <= 90000:
         total_secs = round(val_float * 86400)
         dt = datetime(1899, 12, 30) + timedelta(seconds=total_secs)
-        return dt.strftime("%d-%m-%Y %H:%M") if (fmt_kind == "datetime" or (total_secs % 86400)) else dt.strftime("%d-%m-%Y")
-    return str(int(round(val_float))) if abs(val_float - round(val_float)) < 1e-9 else f"{val_float:.4f}".rstrip("0").rstrip(".")
+        has_clock = (total_secs % 86400) != 0
+        if fmt_kind == "datetime" or has_clock:
+            return dt.strftime("%d-%m-%Y %H:%M")
+        return dt.strftime("%d-%m-%Y")
+    if abs(val_float - round(val_float)) < 1e-9:
+        return str(int(round(val_float)))
+    return f"{val_float:.4f}".rstrip("0").rstrip(".")
 
 
 def _parse_styles(zf: zipfile.ZipFile, names_map: Dict[str, str]) -> Tuple[Dict[int, str], List[int]]:
@@ -442,12 +547,15 @@ def _parse_styles(zf: zipfile.ZipFile, names_map: Dict[str, str]) -> Tuple[Dict[
     if "xl/styles.xml" not in names_map:
         return custom_fmts, cell_xfs
     try:
-        for elem in ET.fromstring(zf.read(names_map["xl/styles.xml"])):
+        sroot = ET.fromstring(zf.read(names_map["xl/styles.xml"]))
+        for elem in sroot:
             etag = _local_tag(elem.tag)
             if etag == "numFmts":
                 for nf in elem:
-                    if _local_tag(nf.tag) == "numFmt" and nf.attrib.get("numFmtId", "").isdigit():
-                        custom_fmts[int(nf.attrib["numFmtId"])] = nf.attrib.get("formatCode", "")
+                    if _local_tag(nf.tag) == "numFmt":
+                        fid = nf.attrib.get("numFmtId", "")
+                        if fid.isdigit():
+                            custom_fmts[int(fid)] = nf.attrib.get("formatCode", "")
             elif etag == "cellXfs":
                 for xf in elem:
                     if _local_tag(xf.tag) == "xf":
@@ -461,25 +569,37 @@ def _parse_styles(zf: zipfile.ZipFile, names_map: Dict[str, str]) -> Tuple[Dict[
 def _rows_to_dicts(grid: List[List[str]]) -> List[Dict[str, str]]:
     if not grid:
         return []
-    header_idx, fallback_idx = None, None
+    header_idx = None
+    fallback_idx = None
     for i, row in enumerate(grid[:12]):
         non_empty = [c.strip() for c in row if str(c).strip()]
         if len(non_empty) >= 2:
             if fallback_idx is None:
                 fallback_idx = i
-            if len({tok for cell in non_empty for tok in norm(cell).split()} & HEADER_HINT_WORDS) >= 2:
+            joined_tokens = {tok for cell in non_empty for tok in norm(cell).split()}
+            if len(joined_tokens & HEADER_HINT_WORDS) >= 2:
                 header_idx = i
                 break
-    header_idx = header_idx if header_idx is not None else (fallback_idx or 0)
-    headers, seen = [], {}
-    for c_i, h in enumerate(grid[header_idx]):
+    if header_idx is None:
+        header_idx = fallback_idx if fallback_idx is not None else 0
+
+    raw_headers = grid[header_idx]
+    headers: List[str] = []
+    seen: Dict[str, int] = {}
+    for c_i, h in enumerate(raw_headers):
         name = str(h).strip() or f"col_{c_i + 1}"
-        seen[name] = seen.get(name, 0) + 1
-        headers.append(name if seen[name] == 1 else f"{name}_{seen[name]}")
-    out = []
+        count = seen.get(name, 0) + 1
+        seen[name] = count
+        headers.append(name if count == 1 else f"{name}_{count}")
+
+    out: List[Dict[str, str]] = []
     for row in grid[header_idx + 1 :]:
-        if any(str(c).strip() for c in row):
-            out.append({h: (str(row[c_i]).strip() if c_i < len(row) else "") for c_i, h in enumerate(headers)})
+        if not any(str(c).strip() for c in row):
+            continue
+        rec: Dict[str, str] = {}
+        for c_i, h in enumerate(headers):
+            rec[h] = str(row[c_i]).strip() if c_i < len(row) else ""
+        out.append(rec)
     return out
 
 
@@ -488,40 +608,58 @@ def parse_xlsx_stdlib(data: bytes) -> List[Dict[str, str]]:
     with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
         names_map = {n.lower(): n for n in zf.namelist()}
         custom_fmts, cell_xfs = _parse_styles(zf, names_map)
+
         shared_strings: List[str] = []
         if "xl/sharedstrings.xml" in names_map:
-            for si in ET.fromstring(zf.read(names_map["xl/sharedstrings.xml"])):
+            root = ET.fromstring(zf.read(names_map["xl/sharedstrings.xml"]))
+            for si in root:
                 if _local_tag(si.tag) != "si":
                     continue
-                parts = []
+                parts: List[str] = []
                 for child in si:
                     ctag = _local_tag(child.tag)
                     if ctag == "t":
                         parts.append(child.text or "")
                     elif ctag == "r":
-                        parts.extend(rc.text or "" for rc in child if _local_tag(rc.tag) == "t")
+                        for rchild in child:
+                            if _local_tag(rchild.tag) == "t":
+                                parts.append(rchild.text or "")
                 shared_strings.append("".join(parts))
 
-        sheets = sorted(
-            [(int(m.group(1) or 0), orig) for low, orig in names_map.items() if (m := re.fullmatch(r"xl/worksheets/sheet(\d*)\.xml", low))],
-            key=lambda x: x[0],
-        )
-        for _, sname in sheets:
-            grid, max_cols = [], 0
-            for elem in ET.fromstring(zf.read(sname)).iter():
+        sheet_entries: List[Tuple[int, str]] = []
+        for low, orig in names_map.items():
+            m = re.fullmatch(r"xl/worksheets/sheet(\d*)\.xml", low)
+            if m:
+                sheet_entries.append((int(m.group(1) or 0), orig))
+        sheet_entries.sort(key=lambda x: x[0])
+
+        for _, sname in sheet_entries:
+            root = ET.fromstring(zf.read(sname))
+            grid: List[List[str]] = []
+            max_cols = 0
+            for elem in root.iter():
                 if _local_tag(elem.tag) != "row":
                     continue
-                cell_map, next_col = {}, 0
+                cell_map: Dict[int, str] = {}
+                next_col = 0
                 for c in elem:
                     if _local_tag(c.tag) != "c":
                         continue
                     col_i = _col_letter_to_idx(c.attrib.get("r", ""), next_col)
                     next_col = col_i + 1
-                    ctype, style_attr, val_text = c.attrib.get("t", ""), c.attrib.get("s", ""), ""
+                    ctype = c.attrib.get("t", "")
+                    style_attr = c.attrib.get("s", "")
+                    val_text = ""
                     if ctype == "inlineStr":
-                        val_text = "".join(sub.text for sub in c.iter() if _local_tag(sub.tag) == "t" and sub.text)
+                        for sub in c.iter():
+                            if _local_tag(sub.tag) == "t" and sub.text:
+                                val_text += sub.text
                     else:
-                        v_raw = next((sub.text for sub in c if _local_tag(sub.tag) == "v" and sub.text is not None), "")
+                        v_raw = ""
+                        for sub in c:
+                            if _local_tag(sub.tag) == "v" and sub.text is not None:
+                                v_raw = sub.text
+                                break
                         if ctype == "s":
                             try:
                                 val_text = shared_strings[int(v_raw)]
@@ -532,17 +670,23 @@ def parse_xlsx_stdlib(data: bytes) -> List[Dict[str, str]]:
                         elif ctype in ("", "n") and v_raw != "":
                             try:
                                 num_val = float(v_raw)
-                                s_idx = int(style_attr) if style_attr.isdigit() else -1
-                                fmt_id = cell_xfs[s_idx] if 0 <= s_idx < len(cell_xfs) else 0
-                                val_text = _format_excel_num(num_val, _classify_num_fmt(fmt_id, custom_fmts))
+                                fmt_id = 0
+                                if style_attr.isdigit():
+                                    s_idx = int(style_attr)
+                                    if 0 <= s_idx < len(cell_xfs):
+                                        fmt_id = cell_xfs[s_idx]
+                                fmt_kind = _classify_num_fmt(fmt_id, custom_fmts)
+                                val_text = _format_excel_num(num_val, fmt_kind)
                             except ValueError:
                                 val_text = v_raw
                         else:
                             val_text = v_raw
                     cell_map[col_i] = val_text
-                    max_cols = max(max_cols, col_i + 1)
+                    if col_i + 1 > max_cols:
+                        max_cols = col_i + 1
                 if cell_map:
-                    grid.append([cell_map.get(i, "") for i in range(max_cols)])
+                    row_list = [cell_map.get(i, "") for i in range(max_cols)]
+                    grid.append(row_list)
             for r in grid:
                 if len(r) < max_cols:
                     r.extend([""] * (max_cols - len(r)))
@@ -560,91 +704,36 @@ def parse_csv_bytes(data: bytes) -> List[Dict[str, str]]:
             continue
     if not text.strip():
         return []
-    return _rows_to_dicts([list(r) for r in csv.reader(io.StringIO(text)) if any(str(c).strip() for c in r)])
+    reader = csv.reader(io.StringIO(text))
+    grid = [list(r) for r in reader if any(str(c).strip() for c in r)]
+    return _rows_to_dicts(grid)
 
 
-def parse_pandas_fallback(data: bytes) -> List[Dict[str, str]]:
+def parse_pandas_fallback(data: bytes, filename: str) -> List[Dict[str, str]]:
     import pandas as pd
+
+    sheets = pd.read_excel(io.BytesIO(data), sheet_name=None, dtype=str)
     out: List[Dict[str, str]] = []
-    for df in pd.read_excel(io.BytesIO(data), sheet_name=None, dtype=str).values():
-        for rec in df.fillna("").to_dict(orient="records"):
+    for df in sheets.values():
+        df = df.fillna("")
+        for rec in df.to_dict(orient="records"):
             out.append({str(k): str(v).strip() for k, v in rec.items()})
     return out
 
 
-def clean_rows(raw: List[Dict[str, str]]) -> Tuple[List[Dict[str, object]], Dict[str, str]]:
-    out: List[Dict[str, object]] = []
-    skipped_transit = 0
-    meta: Dict[str, str] = {"branch": "", "final_touch": "", "late_hrs": "", "skipped_transit": "0"}
-    if raw:
-        sk = list(raw[0].keys())
-        meta.update({"branch": find_ctrl_branch_key(sk) or "", "final_touch": find_final_touch_key(sk) or "", "late_hrs": find_late_hrs_key(sk) or ""})
-
-    for x in raw:
-        keys = list(x.keys())
-        trip_id, client = get_val(x, "tripId"), get_val(x, "client") or "Unknown"
-        from_val, to_val = get_val(x, "from"), get_val(x, "to")
-        route_val = get_val(x, "route") or (f"{from_val} → {to_val}" if from_val and to_val else "Unknown")
-        vehicle = (get_val(x, "vehicle") or "Unassigned").upper()
-        if not (trip_id or client != "Unknown" or vehicle != "UNASSIGNED" or route_val != "Unknown"):
-            continue
-
-        status, ft_key = get_val(x, "status"), find_final_touch_key(keys)
-        if ft_key is not None:
-            raw_ft = normalize_ft_display(x.get(ft_key, ""))
-            is_closed = is_final_touch_reported(raw_ft)
-            final_touching = raw_ft if is_closed else ""
-        else:
-            final_touching = ""
-            is_closed = bool(re.search(r"complete|closed|delivered|reported", status, re.I))
-        if not is_closed:
-            skipped_transit += 1
-            continue
-
-        reason, late_key = get_val(x, "reason"), find_late_hrs_key(keys)
-        if late_key is not None:
-            raw_late = str(x.get(late_key) or "").strip()
-            late_hrs_float = parse_late_hours_float(raw_late)
-            is_delayed = late_hrs_float > 0
-            late_hrs_display = raw_late if is_delayed else ""
-            delay = round(late_hrs_float * 60) if is_delayed else 0
-        else:
-            delay = delay_minutes(parse_time(get_val(x, "planned")), parse_time(get_val(x, "actual")))
-            if delay is None and (dm := parse_positive_num(get_val(x, "delay_min"))) is not None:
-                delay = round(dm)
-            is_delayed = check_fallback_delayed(delay, status, reason)
-            late_hrs_float = round((delay or 0) / 60.0, 2) if is_delayed else 0.0
-            late_hrs_display = f"{delay} min" if (is_delayed and delay) else ""
-
-        ctrl_key = find_ctrl_branch_key(keys)
-        branch = ((str(x.get(ctrl_key)).strip() if x.get(ctrl_key) is not None else "") or "Unassigned") if ctrl_key is not None else (get_val(x, "branch") or from_val or "Unknown")
-        delay_label = reason or late_hrs_display or ("Delayed" if is_delayed else "")
-
-        out.append({
-            "tripId": trip_id, "client": client, "branch": branch,
-            "foreman": get_val(x, "foreman") or "Unassigned", "route": route_val,
-            "vehicle": vehicle, "status": status, "finalTouching": final_touching,
-            "arrivalDate": extract_iso_date(final_touching), "lateHrs": late_hrs_display,
-            "lateHrsFloat": late_hrs_float, "delayBand": get_delay_band(late_hrs_float) if is_delayed else "On-Time",
-            "reason": delay_label, "aiReason": classify_one_word_reason(delay_label) if is_delayed else "On-Time",
-            "delay": delay, "isClosed": True, "isDelayed": is_delayed,
-        })
-    meta["skipped_transit"] = str(skipped_transit)
-    return out, meta
-
-
 def parse_file_bytes(data: bytes, filename: str) -> Tuple[List[Dict[str, object]], Optional[str], Dict[str, str]]:
     low = filename.lower()
+    raw_dicts: List[Dict[str, str]] = []
     try:
         if low.endswith(".csv"):
             raw_dicts = parse_csv_bytes(data)
-        elif low.endswith((".xlsx", ".xlsm")):
+        elif low.endswith(".xlsx") or low.endswith(".xlsm"):
             try:
                 raw_dicts = parse_xlsx_stdlib(data)
             except Exception:
-                raw_dicts = parse_pandas_fallback(data)
+                raw_dicts = parse_pandas_fallback(data, filename)
         elif low.endswith(".xls"):
-            raw_dicts = parse_pandas_fallback(data)
+            raw_dicts = parse_pandas_fallback(data, filename)
         else:
             return [], f"Unsupported format: {filename}", {}
     except Exception as exc:
@@ -653,24 +742,124 @@ def parse_file_bytes(data: bytes, filename: str) -> Tuple[List[Dict[str, object]
     cleaned, meta = clean_rows(raw_dicts)
     if not cleaned:
         skipped = int(meta.get("skipped_transit", "0") or 0)
-        return [], (f"{filename}: sabhi {skipped} rows In-Transit hain." if skipped > 0 else f"{filename} mein valid closed rows nahi mile."), meta
+        if skipped > 0:
+            return [], f"{filename}: sabhi {skipped} rows In-Transit hain (exclude ki gayi).", meta
+        return [], f"{filename} mein valid closed trip rows nahi mile.", meta
     return cleaned, None, meta
+
+
+def clean_rows(raw: List[Dict[str, str]]) -> Tuple[List[Dict[str, object]], Dict[str, str]]:
+    out: List[Dict[str, object]] = []
+    skipped_transit = 0
+    meta: Dict[str, str] = {"branch": "", "final_touch": "", "late_hrs": "", "skipped_transit": "0"}
+    if raw:
+        sample_keys = list(raw[0].keys())
+        meta["branch"] = find_ctrl_branch_key(sample_keys) or ""
+        meta["final_touch"] = find_final_touch_key(sample_keys) or ""
+        meta["late_hrs"] = find_late_hrs_key(sample_keys) or ""
+
+    for x in raw:
+        keys = list(x.keys())
+        trip_id = get_val(x, "tripId")
+        client = get_val(x, "client") or "Unknown"
+        from_val = get_val(x, "from")
+        to_val = get_val(x, "to")
+        route_val = get_val(x, "route") or (f"{from_val} → {to_val}" if from_val and to_val else "Unknown")
+        vehicle = (get_val(x, "vehicle") or "Unassigned").upper()
+
+        if not (trip_id or client != "Unknown" or vehicle != "UNASSIGNED" or route_val != "Unknown"):
+            continue
+
+        status = get_val(x, "status")
+        ft_key = find_final_touch_key(keys)
+        if ft_key is not None:
+            raw_ft = normalize_ft_display(x.get(ft_key, ""))
+            is_closed = is_final_touch_reported(raw_ft)
+            final_touching = raw_ft if is_closed else ""
+        else:
+            final_touching = ""
+            is_closed = bool(re.search(r"complete|closed|delivered|reported", status, re.I))
+
+        if not is_closed:
+            skipped_transit += 1
+            continue
+
+        arrival_date = extract_iso_date(final_touching)
+        planned = parse_time(get_val(x, "planned"))
+        actual = parse_time(get_val(x, "actual"))
+        reason = get_val(x, "reason")
+
+        late_key = find_late_hrs_key(keys)
+        delay_min_num = parse_positive_num(get_val(x, "delay_min"))
+        if late_key is not None:
+            raw_late = str(x.get(late_key) or "").strip()
+            late_hrs_float = parse_late_hours_float(raw_late)
+            is_delayed = late_hrs_float > 0
+            late_hrs_display = raw_late if is_delayed else ""
+            delay = round(late_hrs_float * 60) if is_delayed else 0
+        else:
+            delay = delay_minutes(planned, actual)
+            if delay is None and delay_min_num is not None:
+                delay = round(delay_min_num)
+            is_delayed = check_fallback_delayed(delay, status, reason)
+            late_hrs_float = round((delay or 0) / 60.0, 2) if is_delayed else 0.0
+            late_hrs_display = f"{delay} min" if (is_delayed and delay) else ""
+
+        ctrl_key = find_ctrl_branch_key(keys)
+        if ctrl_key is not None:
+            raw_ctrl = x.get(ctrl_key)
+            branch = (str(raw_ctrl).strip() if raw_ctrl is not None else "") or "Unassigned"
+        else:
+            branch = get_val(x, "branch") or from_val or "Unknown"
+
+        foreman = get_val(x, "foreman") or "Unassigned"
+        delay_label = reason or late_hrs_display or ("Delayed" if is_delayed else "")
+        delay_band = get_delay_band(late_hrs_float) if is_delayed else "On-Time"
+        ai_reason = classify_one_word_reason(delay_label) if is_delayed else "On-Time"
+
+        out.append({
+            "tripId": trip_id,
+            "client": client,
+            "branch": branch,
+            "foreman": foreman,
+            "route": route_val,
+            "vehicle": vehicle,
+            "status": status,
+            "finalTouching": final_touching,
+            "arrivalDate": arrival_date,
+            "lateHrs": late_hrs_display,
+            "lateHrsFloat": late_hrs_float,
+            "delayBand": delay_band,
+            "reason": delay_label,
+            "aiReason": ai_reason,
+            "delay": delay,
+            "isClosed": True,
+            "isDelayed": is_delayed,
+        })
+
+    meta["skipped_transit"] = str(skipped_transit)
+    return out, meta
 
 
 def key_of(r: Dict[str, object]) -> str:
     tid = str(r.get("tripId", "")).strip()
-    return f"ID:{tid}" if tid else f"ROW:{r.get('client','')}|{r.get('branch','')}|{r.get('route','')}|{r.get('vehicle','')}|{r.get('foreman','')}|{r.get('finalTouching','')}|{r.get('lateHrs','')}"
+    if tid:
+        return f"ID:{tid}"
+    return (
+        f"ROW:{r.get('client','')}|{r.get('branch','')}|{r.get('route','')}"
+        f"|{r.get('vehicle','')}|{r.get('foreman','')}|{r.get('finalTouching','')}|{r.get('lateHrs','')}"
+    )
 
 
 def merge_rows(base: List[Dict[str, object]], incoming: List[Dict[str, object]]) -> List[Dict[str, object]]:
-    merged = list(base)
-    idx = {key_of(r): i for i, r in enumerate(merged)}
+    merged: List[Dict[str, object]] = list(base)
+    index_map = {key_of(r): i for i, r in enumerate(merged)}
     for r in incoming:
         k = key_of(r)
-        if k in idx:
-            merged[idx[k]] = r
+        if k in index_map:
+            merged[index_map[k]] = r
         else:
-            idx[k] = len(merged)
+            index_map[k] = len(merged)
             merged.append(r)
     return merged
 
@@ -684,9 +873,22 @@ def find_repo_data_file() -> Optional[str]:
     for pref in ("data.xlsx", "data.xls", "data.csv"):
         if pref in low_map and os.path.isfile(low_map[pref]):
             return low_map[pref]
-    cands = [(os.path.getmtime(os.path.join(DATA_DIR, f)), os.path.join(DATA_DIR, f))
-             for f in entries if not f.startswith("~$") and f.lower().endswith((".xlsx", ".xlsm", ".xls", ".csv")) and os.path.isfile(os.path.join(DATA_DIR, f))]
-    return sorted(cands, key=lambda x: x[0], reverse=True)[0][1] if cands else None
+    candidates: List[Tuple[float, str]] = []
+    for f in entries:
+        low = f.lower()
+        if f.startswith("~$"):
+            continue
+        if low.endswith((".xlsx", ".xlsm", ".xls", ".csv")):
+            full = os.path.join(DATA_DIR, f)
+            if os.path.isfile(full):
+                try:
+                    candidates.append((os.path.getmtime(full), full))
+                except OSError:
+                    pass
+    if not candidates:
+        return None
+    candidates.sort(key=lambda x: x[0], reverse=True)
+    return candidates[0][1]
 
 
 def save_backup(state: Dict[str, object]) -> None:
@@ -724,7 +926,8 @@ def load_repo_into_state(state: Dict[str, object]) -> None:
         return
     try:
         with open(repo_file, "rb") as f:
-            rows, err, meta = parse_file_bytes(f.read(), os.path.basename(repo_file))
+            raw_bytes = f.read()
+        rows, err, meta = parse_file_bytes(raw_bytes, os.path.basename(repo_file))
         state.update({"schema_version": SCHEMA_VERSION, "source": "repo" if rows else "none", "filename": os.path.basename(repo_file), "rows": rows, "error": err or "", "meta": meta})
     except OSError as exc:
         state.update({"schema_version": SCHEMA_VERSION, "source": "none", "filename": os.path.basename(repo_file), "rows": [], "error": str(exc), "meta": {}})
@@ -737,7 +940,7 @@ def safe_rerun() -> None:
         st.experimental_rerun()
 
 
-# ---------- Synchronize Shared Data ----------
+# ---------- Synchronize Shared Data Across Laptop & Mobile ----------
 shared_state = get_shared_state()
 with STATE_LOCK:
     if shared_state.get("source") is None:
@@ -752,11 +955,22 @@ col_meta = shared_state.get("meta") or {}
 def render_file_controls() -> None:
     st.caption("Closed trips only (In-Transit excluded). Delay = Late Hrs | Branch = Controlling Staff Name.")
     if has_data and col_meta:
-        st.caption(f"Matched → Branch: `{col_meta.get('branch') or 'Fallback'}` | Closed: `{col_meta.get('final_touch') or 'Fallback'}` | Delay: `{col_meta.get('late_hrs') or 'Fallback'}`")
-    uploaded_files = st.file_uploader("Upload Excel / CSV file", type=["xlsx", "xls", "csv"], accept_multiple_files=True, key=f"uploader_{st.session_state.get('uploader_nonce', 0)}")
+        st.caption(
+            f"Matched → Branch: `{col_meta.get('branch') or 'Fallback'}` | "
+            f"Closed: `{col_meta.get('final_touch') or 'Fallback'}` | "
+            f"Delay: `{col_meta.get('late_hrs') or 'Fallback'}`"
+        )
+    uploaded_files = st.file_uploader(
+        "Upload Excel / CSV file",
+        type=["xlsx", "xls", "csv"],
+        accept_multiple_files=True,
+        key=f"uploader_{st.session_state.get('uploader_nonce', 0)}",
+    )
     if uploaded_files:
         merged_new = [r for r in shared_state.get("rows", []) if r.get("isClosed")]
-        file_names, errors, last_meta, total_skipped = [], [], {}, 0
+        file_names, errors = [], []
+        last_meta: Dict[str, str] = {}
+        total_skipped = 0
         for uf in uploaded_files:
             parsed, err, meta = parse_file_bytes(uf.getvalue(), uf.name)
             total_skipped += int(meta.get("skipped_transit", "0") or 0)
@@ -769,7 +983,14 @@ def render_file_controls() -> None:
         if file_names:
             last_meta["skipped_transit"] = str(total_skipped)
             with STATE_LOCK:
-                shared_state.update({"schema_version": SCHEMA_VERSION, "source": "upload", "filename": ", ".join(file_names), "rows": merged_new, "error": " | ".join(errors), "meta": last_meta})
+                shared_state.update({
+                    "schema_version": SCHEMA_VERSION,
+                    "source": "upload",
+                    "filename": ", ".join(file_names),
+                    "rows": merged_new,
+                    "error": " | ".join(errors),
+                    "meta": last_meta,
+                })
                 save_backup(shared_state)
             st.session_state["uploader_nonce"] = st.session_state.get("uploader_nonce", 0) + 1
             st.session_state["show_file_panel"] = False
@@ -786,13 +1007,14 @@ def render_file_controls() -> None:
             st.session_state["uploader_nonce"] = st.session_state.get("uploader_nonce", 0) + 1
             safe_rerun()
     with c2:
-        if repo_candidate and st.button("🔄 Load Repo", key="btn_load_repo"):
+        if repo_candidate and st.button(f"🔄 Load Repo", key="btn_load_repo"):
             with STATE_LOCK:
                 load_repo_into_state(shared_state)
                 save_backup(shared_state)
             safe_rerun()
 
 
+# Single compact icon button for Upload File & Remove File
 if hasattr(st, "popover"):
     with st.popover("📤", help="Upload File / Remove File"):
         render_file_controls()
@@ -802,9 +1024,17 @@ else:
     if st.session_state.get("show_file_panel", not has_data):
         render_file_controls()
 
-src, fname, err_msg = shared_state.get("source"), shared_state.get("filename", ""), shared_state.get("error", "")
+# ---------- Build Status Text ----------
+src = shared_state.get("source")
+fname = shared_state.get("filename", "")
+err_msg = shared_state.get("error", "")
+
 if rows_to_render:
-    status_text = f"{len(rows_to_render)} closed trips loaded (auto-synced from repo: {fname})" if src == "repo" else f"{len(rows_to_render)} closed trips loaded (synced across laptop & mobile)"
+    status_text = (
+        f"{len(rows_to_render)} closed trips loaded (auto-synced from repo: {fname})"
+        if src == "repo"
+        else f"{len(rows_to_render)} closed trips loaded (synced across laptop & mobile)"
+    )
 elif err_msg:
     status_text = f"Data error: {err_msg}"
 elif src == "cleared":
@@ -832,44 +1062,64 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 <title>Fleet Dashboard</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <style>
 :root{
-  --nav:rgba(13,22,43,0.84);--blue:#2563eb;--ink:#17233b;--muted:#5c6c84;
-  --line:rgba(255,255,255,0.72);--glass:rgba(255,255,255,0.68);
+  --nav:rgba(13,22,43,0.84);
+  --blue:#2563eb;
+  --cyan:#06b6d4;
+  --ink:#17233b;
+  --muted:#5c6c84;
+  --line:rgba(255,255,255,0.72);
+  --glass:rgba(255,255,255,0.68);
   --shadow:0 8px 22px -12px rgba(23,35,59,0.16), inset 0 1px 0 rgba(255,255,255,0.92);
-  --red:#c43e35;--green:#0f7651;--amber:#b45309;--purple:#6d28d9;
+  --red:#c43e35;
+  --green:#0f7651;
+  --amber:#b45309;
+  --purple:#6d28d9;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;width:100%;min-height:100%;overflow-x:hidden}
 body{
-  font-family:Inter,Segoe UI,Arial,sans-serif;color:var(--ink);
-  background:radial-gradient(circle at 12% 14%, rgba(96,165,250,0.34), transparent 38%),
+  font-family:Inter,Segoe UI,Arial,sans-serif;
+  color:var(--ink);
+  background:
+    radial-gradient(circle at 12% 14%, rgba(96,165,250,0.34), transparent 38%),
     radial-gradient(circle at 86% 18%, rgba(167,139,250,0.28), transparent 40%),
     radial-gradient(circle at 72% 88%, rgba(45,212,191,0.26), transparent 42%),
     linear-gradient(135deg, #e8f0fe 0%, #f1f5fb 48%, #e6eef9 100%);
 }
 .layout{display:flex;min-height:100vh;width:100%}
+
 .sidebar{
-  width:228px;background:var(--nav);backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);
+  width:228px;background:var(--nav);
+  backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);
   border-right:1px solid rgba(255,255,255,0.14);box-shadow:8px 0 32px rgba(10,18,36,0.22);
   color:#fff;padding:20px 14px;flex-shrink:0;position:sticky;top:0;height:100vh;overflow-y:auto;z-index:20;
 }
 .brand{font-size:19px;font-weight:800;margin:2px 8px 20px;letter-spacing:0.3px;white-space:nowrap}
 .nav-list{display:flex;flex-direction:column;gap:4px}
+
 .navitem{
-  display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:11px;color:#cbd5e1;
-  font-size:12.5px;font-weight:600;cursor:pointer;border:1px solid transparent;user-select:none;
+  position:relative;overflow:hidden;display:flex;align-items:center;gap:9px;
+  padding:10px 12px;border-radius:11px;color:#cbd5e1;font-size:12.5px;font-weight:600;
+  cursor:pointer;touch-action:manipulation;border:1px solid transparent;
   transition:transform 0.22s ease, background 0.22s ease, color 0.2s ease, box-shadow 0.24s ease;
+  user-select:none;
 }
 .navitem .ico{display:inline-flex;align-items:center;justify-content:center;width:18px;font-size:13px;flex-shrink:0}
 .navitem:hover{background:rgba(255,255,255,0.1);color:#fff;transform:translateX(4px)}
 .navitem.active{
   background:linear-gradient(135deg, rgba(37,99,235,0.88), rgba(6,182,212,0.72));
-  border-color:rgba(255,255,255,0.32);color:#fff;transform:translateX(5px);box-shadow:0 8px 20px -8px rgba(37,99,235,0.65);
+  border-color:rgba(255,255,255,0.32);color:#fff;transform:translateX(5px);
+  box-shadow:0 8px 20px -8px rgba(37,99,235,0.65);
 }
-@keyframes panelReveal{0%{opacity:0;transform:translateY(8px)}100%{opacity:1;transform:translateY(0)}}
-.page-animate{animation:panelReveal 0.26s ease}
+
+@keyframes panelReveal{
+  0%{opacity:0;transform:translateY(8px) scale(0.995)}
+  100%{opacity:1;transform:translateY(0) scale(1)}
+}
+.page-animate{animation:panelReveal 0.28s ease}
+
 .main{flex:1;min-width:0;padding:18px 22px 28px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .top-left{min-width:0;flex:1 1 220px}
@@ -877,40 +1127,23 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .status-msg{font-size:11px;color:var(--green);font-weight:600;margin-top:3px}
 .status-msg.err{color:var(--red)}
 
+/* ---------- Per-Box WhatsApp Icon-Only Button ---------- */
 .wa-mini{
-  display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border-radius:7px;cursor:pointer;
-  border:1px solid rgba(22,163,74,0.35);background:rgba(220,252,231,0.95);color:#16a34a;flex-shrink:0;
-  transition:transform 0.15s ease, background 0.15s ease, color 0.15s ease;
+  display:inline-flex;align-items:center;justify-content:center;
+  width:24px;height:24px;padding:0;border-radius:7px;cursor:pointer;
+  border:1px solid rgba(22,163,74,0.35);background:rgba(220,252,231,0.95);
+  color:#16a34a;flex-shrink:0;transition:transform 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
 .wa-mini svg{width:13.5px;height:13.5px;display:block}
-.wa-mini:hover{background:#16a34a;color:#fff;border-color:#16a34a;transform:translateY(-1px)}
+.wa-mini:hover{background:#16a34a;color:#ffffff;border-color:#16a34a;transform:translateY(-1px)}
 .wa-mini:active{transform:scale(0.95)}
-
-.wa-toast{
-  position:fixed;bottom:18px;right:18px;z-index:9999;max-width:390px;
-  background:rgba(15,23,42,0.94);color:#fff;padding:10px 14px;border-radius:10px;
-  font-size:11.5px;font-weight:600;line-height:1.4;box-shadow:0 10px 26px rgba(15,23,42,0.34);
-  opacity:0;transform:translateY(10px);pointer-events:none;transition:opacity 0.2s ease, transform 0.2s ease;
-}
-.wa-toast.show{opacity:1;transform:translateY(0)}
-
-.filter-strip{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
-.flt-select{
-  flex:1 1 170px;min-width:140px;border:1px solid rgba(203,213,225,0.9);background:rgba(255,255,255,0.92);
-  border-radius:8px;padding:5.5px 9px;font-family:inherit;font-size:11px;font-weight:600;color:var(--ink);outline:none;cursor:pointer;
-}
-.flt-select:focus{border-color:rgba(37,99,235,0.6);box-shadow:0 0 0 2px rgba(37,99,235,0.12);background:#fff}
-.flt-reset{
-  border:1px solid rgba(203,213,225,0.85);background:#fff;color:#334155;
-  border-radius:8px;padding:5.5px 11px;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;
-}
-.flt-reset:hover{background:#f1f5f9}
 
 .box-search-wrap{position:relative;display:flex;align-items:center;margin-bottom:8px}
 .box-search-ico{position:absolute;left:9px;width:12px;height:12px;color:#64748b;pointer-events:none}
 .box-search{
   width:100%;border:1px solid rgba(203,213,225,0.85);background:rgba(255,255,255,0.88);
-  border-radius:8px;padding:5.5px 10px 5.5px 27px;font-family:inherit;font-size:11px;color:var(--ink);outline:none;
+  border-radius:8px;padding:5.5px 10px 5.5px 27px;font-family:inherit;font-size:11px;
+  color:var(--ink);outline:none;transition:border-color 0.16s ease, box-shadow 0.16s ease;
 }
 .box-search:focus{border-color:rgba(37,99,235,0.55);box-shadow:0 0 0 2px rgba(37,99,235,0.12);background:#fff}
 .box-search::placeholder{color:#8a99ad}
@@ -918,28 +1151,41 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .date-filter-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px}
 .df-group{display:flex;flex-direction:column;gap:4px;min-width:150px}
 .df-label{font-size:10px;font-weight:800;color:#475569;text-transform:uppercase;letter-spacing:0.35px}
-.df-input{border:1px solid rgba(203,213,225,0.9);background:rgba(255,255,255,0.92);border-radius:8px;padding:6px 9px;font-family:inherit;font-size:11.5px;color:var(--ink);outline:none}
-.df-reset{border:1px solid rgba(203,213,225,0.85);background:#fff;color:#334155;border-radius:8px;padding:6.5px 12px;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.df-input{
+  border:1px solid rgba(203,213,225,0.9);background:rgba(255,255,255,0.92);
+  border-radius:8px;padding:6px 9px;font-family:inherit;font-size:11.5px;color:var(--ink);outline:none;
+}
+.df-input:focus{border-color:rgba(37,99,235,0.6);box-shadow:0 0 0 2px rgba(37,99,235,0.12)}
+.df-reset{
+  border:1px solid rgba(203,213,225,0.85);background:#fff;color:#334155;
+  border-radius:8px;padding:6.5px 12px;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;
+}
 .df-reset:hover{background:#f1f5f9}
 
 .card{
-  background:var(--glass);backdrop-filter:blur(16px) saturate(160%);-webkit-backdrop-filter:blur(16px) saturate(160%);
-  border:1px solid var(--line);box-shadow:var(--shadow);border-radius:14px;padding:13px 15px;min-width:0;
+  background:var(--glass);backdrop-filter:blur(16px) saturate(160%);
+  -webkit-backdrop-filter:blur(16px) saturate(160%);
+  border:1px solid var(--line);box-shadow:var(--shadow);border-radius:14px;
+  padding:13px 15px;min-width:0;
 }
 .section-gap{margin-bottom:13px}
+
 .status-outer{margin-bottom:13px;padding:11px 13px}
 .status-top-bar{display:flex;justify-content:flex-end;margin-bottom:7px}
 .summary-row{display:grid;grid-template-columns:1fr 1fr 2.2fr;gap:10px;align-items:stretch}
+
 .status-box{
-  width:100%;text-align:left;font-family:inherit;cursor:pointer;background:rgba(255,255,255,0.78);
-  border:1.5px solid rgba(203,213,225,0.65);border-radius:11px;padding:9px 12px;display:flex;flex-direction:column;gap:3px;
-  transition:transform 0.18s ease, background 0.2s ease;
+  width:100%;text-align:left;font-family:inherit;cursor:pointer;
+  background:rgba(255,255,255,0.78);border:1.5px solid rgba(203,213,225,0.65);
+  border-radius:11px;padding:9px 12px;display:flex;flex-direction:column;gap:3px;
+  transition:transform 0.18s ease, box-shadow 0.2s ease, background 0.2s ease;
 }
 .status-box:hover{transform:translateY(-1px);background:rgba(255,255,255,0.96)}
 .box-closed{border-left:4px solid var(--green)}
 .box-delay{border-left:4px solid var(--red)}
 .box-closed.open{background:rgba(236,253,245,0.95);border-color:rgba(15,118,81,0.5)}
 .box-delay.open{background:rgba(254,242,242,0.95);border-color:rgba(196,62,53,0.5)}
+
 .s-head{display:flex;justify-content:space-between;align-items:center;gap:6px}
 .s-title{font-size:11.5px;font-weight:800;color:var(--ink)}
 .s-mid{display:flex;align-items:baseline;gap:6px}
@@ -947,113 +1193,180 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px}
 .box-closed .s-val{color:var(--green)}
 .box-delay .s-val{color:var(--red)}
 .s-pct{font-size:10.5px;font-weight:700;color:var(--muted)}
-.s-foot{display:flex;justify-content:space-between;align-items:center;font-size:9.5px;font-weight:700;color:var(--muted);padding-top:4px;border-top:1px solid rgba(148,163,184,0.22)}
+.s-foot{
+  display:flex;justify-content:space-between;align-items:center;font-size:9.5px;
+  font-weight:700;color:var(--muted);padding-top:4px;border-top:1px solid rgba(148,163,184,0.22);
+}
 .s-toggle{padding:1px 7px;border-radius:999px;background:rgba(15,23,42,0.06);color:#334155;font-size:9.5px;font-weight:800}
 .status-box.open .s-toggle{background:rgba(37,99,235,0.14);color:var(--blue)}
 
 .band-box{
-  background:rgba(255,255,255,0.78);border:1.5px solid rgba(203,213,225,0.65);border-left:4px solid var(--amber);
-  border-radius:11px;padding:9px 11px;display:flex;flex-direction:column;justify-content:center;gap:6px;
+  background:rgba(255,255,255,0.78);border:1.5px solid rgba(203,213,225,0.65);
+  border-left:4px solid var(--amber);border-radius:11px;padding:9px 11px;
+  display:flex;flex-direction:column;justify-content:center;gap:6px;
 }
 .band-pills{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-.band-btn{border:1px solid rgba(203,213,225,0.75);background:#fff;border-radius:8px;padding:8px 4px;cursor:pointer;text-align:center;font-family:inherit;transition:all 0.16s ease}
+.band-btn{
+  border:1px solid rgba(203,213,225,0.75);background:#fff;border-radius:8px;
+  padding:8px 4px;cursor:pointer;text-align:center;font-family:inherit;transition:all 0.16s ease;
+}
 .band-btn:hover{border-color:rgba(196,62,53,0.5);background:rgba(254,242,242,0.7)}
-.band-btn.open{border-color:var(--red);background:rgba(254,226,226,0.9)}
+.band-btn.open{border-color:var(--red);background:rgba(254,226,226,0.9);box-shadow:0 4px 10px -6px rgba(196,62,53,0.45)}
 .band-lbl{font-size:9.5px;font-weight:700;color:#475569;display:block;white-space:nowrap}
 .band-num{font-size:15px;font-weight:800;color:var(--red);line-height:1.2}
 .band-sub{font-size:9px;font-weight:700;color:#64748b}
 
 .action-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
 .action-kpi{
-  text-align:left;font-family:inherit;cursor:pointer;background:rgba(255,255,255,0.82);
-  border:1.5px solid rgba(203,213,225,0.72);border-radius:12px;padding:10px 13px;display:flex;flex-direction:column;gap:3px;
-  transition:transform 0.16s ease, background 0.18s ease;
+  text-align:left;font-family:inherit;cursor:pointer;
+  background:rgba(255,255,255,0.82);border:1.5px solid rgba(203,213,225,0.72);
+  border-radius:12px;padding:10px 13px;display:flex;flex-direction:column;gap:3px;
+  transition:transform 0.16s ease, box-shadow 0.18s ease, background 0.18s ease;
 }
 .action-kpi:hover{transform:translateY(-2px);background:#fff}
-.action-kpi.ak-remove{border-left:4px solid #dc2626}.action-kpi.ak-warn{border-left:4px solid #d97706}
-.action-kpi.ak-watch{border-left:4px solid #2563eb}.action-kpi.ak-good{border-left:4px solid #159a68}
+.action-kpi.ak-remove{border-left:4px solid #dc2626}
+.action-kpi.ak-warn{border-left:4px solid #d97706}
+.action-kpi.ak-watch{border-left:4px solid #2563eb}
+.action-kpi.ak-good{border-left:4px solid #159a68}
 .action-kpi.active.ak-remove{background:rgba(254,226,226,0.9);border-color:#dc2626}
 .action-kpi.active.ak-warn{background:rgba(254,243,199,0.95);border-color:#d97706}
 .action-kpi.active.ak-watch{background:rgba(219,234,254,0.92);border-color:#2563eb}
 .action-kpi.active.ak-good{background:rgba(220,252,231,0.92);border-color:#159a68}
 .ak-title{font-size:11px;font-weight:800;color:#334155}
 .ak-num{font-size:22px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
-.ak-remove .ak-num{color:#dc2626}.ak-warn .ak-num{color:#b45309}.ak-watch .ak-num{color:#1d4ed8}.ak-good .ak-num{color:#0f7651}
+.ak-remove .ak-num{color:#dc2626}
+.ak-warn .ak-num{color:#b45309}
+.ak-watch .ak-num{color:#1d4ed8}
+.ak-good .ak-num{color:#0f7651}
 .ak-sub{font-size:9.5px;font-weight:700;color:#64748b}
 
 .policy-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:13px}
 .policy-list{margin:6px 0 0;padding-left:18px;font-size:11.5px;line-height:1.6;color:#1e293b}
 .policy-list li{margin-bottom:4px}
+
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:13px;margin-bottom:13px}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-bottom:13px}
 
 .ai-banner{
   display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
   background:linear-gradient(135deg, rgba(124,58,237,0.12), rgba(37,99,235,0.1));
   border:1.5px solid rgba(124,58,237,0.28);border-radius:14px;padding:12px 15px;margin-bottom:13px;
 }
-.ai-badge{display:inline-flex;align-items:center;gap:5px;background:linear-gradient(135deg,#7c3aed,#2563eb);color:#fff;font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:999px}
+.ai-badge{
+  display:inline-flex;align-items:center;gap:5px;background:linear-gradient(135deg,#7c3aed,#2563eb);
+  color:#fff;font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:999px;
+}
 .ai-stats{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:11.5px;font-weight:700;color:#1e293b}
 
-.chart-canvas-wrap{position:relative;height:255px;width:100%;background:rgba(255,255,255,0.72);border:1px solid rgba(203,213,225,0.5);border-radius:10px;padding:8px}
+.chart-canvas-wrap{
+  position:relative;height:255px;width:100%;
+  background:rgba(255,255,255,0.72);border:1px solid rgba(203,213,225,0.5);
+  border-radius:10px;padding:8px;
+}
 .chart-footer{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:9px;flex-wrap:wrap}
-.raw-toggle-btn{border:1px solid rgba(37,99,235,0.3);background:rgba(239,246,255,0.95);color:var(--blue);border-radius:8px;padding:4.5px 10px;font-size:10.5px;font-weight:800;cursor:pointer;font-family:inherit}
+.raw-toggle-btn{
+  border:1px solid rgba(37,99,235,0.3);background:rgba(239,246,255,0.95);color:var(--blue);
+  border-radius:8px;padding:4.5px 10px;font-size:10.5px;font-weight:800;cursor:pointer;font-family:inherit;
+}
+.raw-toggle-btn:hover{background:#dbeafe}
 .raw-toggle-btn.open{background:var(--blue);color:#fff;border-color:var(--blue)}
-.chart-raw-drawer{margin-top:9px;background:rgba(255,255,255,0.88);border:1px solid rgba(203,213,225,0.7);border-radius:10px;padding:8px}
+.chart-raw-drawer{
+  margin-top:9px;background:rgba(255,255,255,0.88);border:1px solid rgba(203,213,225,0.7);
+  border-radius:10px;padding:8px;
+}
 
-.status-dd{background:rgba(255,255,255,0.86);border:1px solid rgba(203,213,225,0.75);border-radius:10px;padding:10px 12px;margin-top:9px}
+.status-dd{
+  background:rgba(255,255,255,0.86);border:1px solid rgba(203,213,225,0.75);
+  border-radius:10px;padding:10px 12px;margin-top:9px;
+}
 .dd-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
 .dd-title{font-size:12px;font-weight:800;color:var(--ink)}
 .dd-actions{display:flex;gap:6px;align-items:center}
-.dd-close{border:1px solid rgba(148,163,184,0.45);background:rgba(241,245,249,0.95);color:#334155;border-radius:7px;padding:3px 9px;font-size:10.5px;font-weight:700;cursor:pointer;font-family:inherit;height:24px}
+.dd-close{
+  border:1px solid rgba(148,163,184,0.45);background:rgba(241,245,249,0.95);color:#334155;
+  border-radius:7px;padding:3px 9px;font-size:10.5px;font-weight:700;cursor:pointer;font-family:inherit;height:24px;
+}
 
 .dl-mini{
   border:1px solid rgba(15,118,81,0.3);background:rgba(236,253,245,0.95);color:var(--green);
-  border-radius:7px;padding:3px 8px;font-size:10px;font-weight:800;cursor:pointer;font-family:inherit;
-  white-space:nowrap;height:24px;display:inline-flex;align-items:center;
+  border-radius:7px;padding:3px 8px;font-size:10px;font-weight:800;cursor:pointer;
+  font-family:inherit;white-space:nowrap;height:24px;display:inline-flex;align-items:center;
 }
 .dl-mini:hover{background:#d1fae5}
-.section-title{font-size:12.5px;font-weight:800;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--ink);flex-wrap:wrap}
+
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-bottom:13px}
+.section-title{
+  font-size:12.5px;font-weight:800;margin:0 0 8px;display:flex;
+  justify-content:space-between;align-items:center;gap:8px;color:var(--ink);flex-wrap:wrap;
+}
 .title-right{display:flex;align-items:center;gap:6px}
 .badge-count{font-size:10.5px;font-weight:600;color:var(--muted);white-space:nowrap}
 
-.tablewrap{overflow-x:auto;overflow-y:auto;-webkit-overflow-scrolling:touch;max-height:265px;border-radius:9px;border:1px solid rgba(203,213,225,0.55);background:rgba(255,255,255,0.62)}
+.tablewrap{
+  overflow-x:auto;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  max-height:265px;border-radius:9px;border:1px solid rgba(203,213,225,0.55);background:rgba(255,255,255,0.62);
+}
 .tablewrap.tall{max-height:520px}
+
 table{width:100%;border-collapse:collapse;font-size:11.5px;white-space:nowrap}
-th{text-align:left;color:#334155;background:rgba(226,232,240,0.9);font-size:10.5px;font-weight:800;position:sticky;top:0;z-index:2}
+th{
+  text-align:left;color:#334155;background:rgba(226,232,240,0.9);
+  font-size:10.5px;font-weight:800;position:sticky;top:0;z-index:2;
+}
 td,th{padding:7px 9px;border-bottom:1px solid rgba(203,213,225,0.5)}
 td{color:#1e293b}
 tbody tr:last-child td{border-bottom:none}
 tbody tr:hover{background:rgba(37,99,235,0.06)}
 tbody tr.row-clickable{cursor:pointer}
 tbody tr.row-selected{background:rgba(37,99,235,0.12)!important}
-td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:anywhere;line-height:1.25;min-width:100px;max-width:210px}
+
+td.col-name, th.col-name{
+  white-space:normal;word-break:break-word;overflow-wrap:anywhere;line-height:1.25;min-width:100px;max-width:210px;
+}
 .num{text-align:center;font-variant-numeric:tabular-nums}
-.c-ok{color:var(--green);font-weight:700}.c-late{color:var(--red);font-weight:700}.c-blue{color:var(--blue);font-weight:800}
+.c-ok{color:var(--green);font-weight:700}
+.c-late{color:var(--red);font-weight:700}
+.c-blue{color:var(--blue);font-weight:800}
 
 .pill{display:inline-flex;align-items:center;justify-content:center;padding:2px 7px;border-radius:20px;font-weight:800;font-size:10px;white-space:nowrap}
-.ok{background:rgba(21,154,104,0.14);color:var(--green)}.late{background:rgba(229,72,77,0.14);color:var(--red)}
-.amber{background:rgba(217,119,6,0.14);color:var(--amber)}.blue{background:rgba(37,99,235,0.13);color:var(--blue)}.purple{background:rgba(124,58,237,0.13);color:var(--purple)}
+.ok{background:rgba(21,154,104,0.14);color:var(--green)}
+.late{background:rgba(229,72,77,0.14);color:var(--red)}
+.amber{background:rgba(217,119,6,0.14);color:var(--amber)}
+.blue{background:rgba(37,99,235,0.13);color:var(--blue)}
+.purple{background:rgba(124,58,237,0.13);color:var(--purple)}
 .empty-cell{text-align:center;color:#64748b;padding:15px 10px;font-size:11.5px}
 .dd-note{font-size:10px;color:var(--muted);margin-top:5px;text-align:right}
 .hidden{display:none!important}
 
 @media(max-width:1180px){
-  .summary-row{grid-template-columns:1fr 1fr}.band-box{grid-column:1 / -1}
-  .grid2,.policy-grid,.grid3{grid-template-columns:1fr}.action-grid{grid-template-columns:repeat(2,1fr)}
+  .summary-row{grid-template-columns:1fr 1fr}
+  .band-box{grid-column:1 / -1}
+  .grid2,.policy-grid,.grid3{grid-template-columns:1fr}
+  .action-grid{grid-template-columns:repeat(2,1fr)}
 }
 @media(max-width:680px){
   .layout{flex-direction:column}
-  .sidebar{width:100%;height:auto;position:sticky;top:0;padding:10px 10px 8px;border-right:none;border-bottom:1px solid rgba(255,255,255,0.14);overflow:visible}
+  .sidebar{
+    width:100%;height:auto;position:sticky;top:0;padding:10px 10px 8px;
+    border-right:none;border-bottom:1px solid rgba(255,255,255,0.14);overflow:visible;
+  }
   .brand{font-size:17px;margin:0 4px 8px}
-  .nav-list{flex-direction:row;overflow-x:auto;scrollbar-width:none;gap:6px}.nav-list::-webkit-scrollbar{display:none}
+  .nav-list{flex-direction:row;overflow-x:auto;scrollbar-width:none;gap:6px}
+  .nav-list::-webkit-scrollbar{display:none}
   .navitem{flex:0 0 auto;white-space:nowrap;padding:7px 11px;font-size:11.5px;background:rgba(255,255,255,0.06)}
   .navitem:hover,.navitem.active{transform:none}
-  .main{padding:12px 9px 24px}.top{flex-direction:column;align-items:stretch;gap:8px;margin-bottom:11px}
-  h1{font-size:19px}.summary-row{grid-template-columns:1fr 1fr;gap:8px}.band-box{grid-column:1 / -1}
-  .band-pills{grid-template-columns:repeat(3,1fr)}.action-grid{grid-template-columns:repeat(2,1fr);gap:8px}
-  .card{padding:11px 10px}.df-group{flex:1 1 130px}.chart-canvas-wrap{height:225px}
-  table{font-size:10.5px}td,th{padding:6px 5px}
+
+  .main{padding:12px 9px 24px}
+  .top{flex-direction:column;align-items:stretch;gap:8px;margin-bottom:11px}
+  h1{font-size:19px}
+  .summary-row{grid-template-columns:1fr 1fr;gap:8px}
+  .band-box{grid-column:1 / -1}
+  .band-pills{grid-template-columns:repeat(3,1fr)}
+  .action-grid{grid-template-columns:repeat(2,1fr);gap:8px}
+  .card{padding:11px 10px}
+  .df-group{flex:1 1 130px}
+  .chart-canvas-wrap{height:225px}
+  table{font-size:10.5px}
+  td,th{padding:6px 5px}
 }
 </style>
 </head>
@@ -1085,28 +1398,40 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
 
   <!-- MAIN DASHBOARD -->
   <section id="dashboard">
-    <div class="card status-outer" id="topSummaryCard">
+    <div class="card status-outer">
       <div class="status-top-bar">
-        <button type="button" class="wa-mini" onclick="shareTopSummaryWhatsApp()" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button>
+        <button type="button" class="wa-mini" onclick="shareTopSummaryWhatsApp()" title="Share Summary on WhatsApp">__WA_ICON__</button>
       </div>
-      <div class="summary-row" id="topSummaryCapture">
+      <div class="summary-row">
         <button type="button" class="status-box box-closed" data-box="closed">
           <div class="s-head"><span class="s-title">✅ Trip Closed</span><span class="pill ok" id="closedPctPill">0%</span></div>
           <div class="s-mid"><span class="s-val" id="closedCount">0</span><span class="s-pct">closed</span></div>
           <div class="s-foot"><span id="closedFoot">On-Time: 0 · Delay: 0</span><span class="s-toggle"><span class="s-toggle-txt">View</span> ▼</span></div>
         </button>
+
         <button type="button" class="status-box box-delay" data-box="delay">
           <div class="s-head"><span class="s-title">⚠️ Delay Trip</span><span class="pill late" id="delayClosedPctPill">0%</span></div>
           <div class="s-mid"><span class="s-val" id="delayClosedCount">0</span><span class="s-pct" id="delayClosedSub">of closed</span></div>
           <div class="s-foot"><span>Only Late Hrs &gt; 0</span><span class="s-toggle"><span class="s-toggle-txt">View</span> ▼</span></div>
         </button>
+
         <div class="band-box">
           <div class="band-pills">
-            <button type="button" class="band-btn" data-band="0-1 hrs"><span class="band-lbl">0-1 hrs</span><span class="band-num" id="b-0-1">0</span><span class="band-sub" id="bp-0-1">0%</span></button>
-            <button type="button" class="band-btn" data-band="1-2 hrs"><span class="band-lbl">1-2 hrs</span><span class="band-num" id="b-1-2">0</span><span class="band-sub" id="bp-1-2">0%</span></button>
-            <button type="button" class="band-btn" data-band="2-5 hrs"><span class="band-lbl">2-5 hrs</span><span class="band-num" id="b-2-5">0</span><span class="band-sub" id="bp-2-5">0%</span></button>
-            <button type="button" class="band-btn" data-band="5-10 hrs"><span class="band-lbl">5-10 hrs</span><span class="band-num" id="b-5-10">0</span><span class="band-sub" id="bp-5-10">0%</span></button>
-            <button type="button" class="band-btn" data-band="10 Above"><span class="band-lbl">10 Above</span><span class="band-num" id="b-10p">0</span><span class="band-sub" id="bp-10p">0%</span></button>
+            <button type="button" class="band-btn" data-band="0-1 hrs">
+              <span class="band-lbl">0-1 hrs</span><span class="band-num" id="b-0-1">0</span><span class="band-sub" id="bp-0-1">0%</span>
+            </button>
+            <button type="button" class="band-btn" data-band="1-2 hrs">
+              <span class="band-lbl">1-2 hrs</span><span class="band-num" id="b-1-2">0</span><span class="band-sub" id="bp-1-2">0%</span>
+            </button>
+            <button type="button" class="band-btn" data-band="2-5 hrs">
+              <span class="band-lbl">2-5 hrs</span><span class="band-num" id="b-2-5">0</span><span class="band-sub" id="bp-2-5">0%</span>
+            </button>
+            <button type="button" class="band-btn" data-band="5-10 hrs">
+              <span class="band-lbl">5-10 hrs</span><span class="band-num" id="b-5-10">0</span><span class="band-sub" id="bp-5-10">0%</span>
+            </button>
+            <button type="button" class="band-btn" data-band="10 Above">
+              <span class="band-lbl">10 Above</span><span class="band-num" id="b-10p">0</span><span class="band-sub" id="bp-10p">0%</span>
+            </button>
           </div>
         </div>
       </div>
@@ -1116,7 +1441,7 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
           <span class="dd-title" id="drawerTitle">Details</span>
           <div class="dd-actions">
             <button type="button" class="dl-mini" onclick="downloadCurrentDrawer()">⬇ Excel</button>
-            <button type="button" class="wa-mini" onclick="shareDrawerWhatsApp()" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="wa-mini" onclick="shareDrawerWhatsApp()" title="Share on WhatsApp">__WA_ICON__</button>
             <button type="button" class="dd-close" id="drawerCloseBtn">Hide ▲</button>
           </div>
         </div>
@@ -1126,7 +1451,13 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
         </div>
         <div class="tablewrap">
           <table id="drawerTbl">
-            <thead><tr><th class="num">#</th><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th><th class="col-name">Final Touching</th><th class="num">Late Hrs</th><th class="num">Band</th><th class="col-name">Remarks</th></tr></thead>
+            <thead>
+              <tr>
+                <th class="num">#</th><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th>
+                <th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th>
+                <th class="col-name">Final Touching</th><th class="num">Late Hrs</th><th class="num">Band</th><th class="col-name">Remarks</th>
+              </tr>
+            </thead>
             <tbody id="drawerBody"></tbody>
           </table>
         </div>
@@ -1140,7 +1471,7 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
           <span>Overall Performance</span>
           <span class="title-right">
             <button type="button" class="dl-mini" onclick="downloadBoxExcel('overallTbl','Overall_Performance','all')">⬇ Excel</button>
-            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('overallTbl','Overall Performance','all')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('overallTbl','Overall Performance')" title="Share on WhatsApp">__WA_ICON__</button>
           </span>
         </h3>
         <div class="box-search-wrap">
@@ -1160,8 +1491,8 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
           <span>Client Wise Performance</span>
           <span class="title-right">
             <span class="badge-count" id="dashClientCount"></span>
-            <button type="button" class="dl-mini" onclick="downloadBoxExcel('dashClientTbl','Client_Wise_Performance','client')">⬇ Excel</button>
-            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('dashClientTbl','Client Wise Performance','client')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="dl-mini" onclick="downloadBoxExcel('dashClientTbl','Client_Wise_Performance','all')">⬇ Excel</button>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('dashClientTbl','Client Wise Performance')" title="Share on WhatsApp">__WA_ICON__</button>
           </span>
         </h3>
         <div class="box-search-wrap">
@@ -1183,8 +1514,8 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
           <span>Branch Wise Performance</span>
           <span class="title-right">
             <span class="badge-count" id="dashBranchCount"></span>
-            <button type="button" class="dl-mini" onclick="downloadBoxExcel('dashBranchTbl','Branch_Wise_Performance','branch')">⬇ Excel</button>
-            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('dashBranchTbl','Branch Wise Performance','branch')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="dl-mini" onclick="downloadBoxExcel('dashBranchTbl','Branch_Wise_Performance','all')">⬇ Excel</button>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('dashBranchTbl','Branch Wise Performance')" title="Share on WhatsApp">__WA_ICON__</button>
           </span>
         </h3>
         <div class="box-search-wrap">
@@ -1204,8 +1535,8 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
           <span>Foreman Performance</span>
           <span class="title-right">
             <span class="badge-count" id="dashForemanCount"></span>
-            <button type="button" class="dl-mini" onclick="downloadBoxExcel('dashForemanTbl','Foreman_Performance','foreman')">⬇ Excel</button>
-            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('dashForemanTbl','Foreman Performance','foreman')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="dl-mini" onclick="downloadBoxExcel('dashForemanTbl','Foreman_Performance','all')">⬇ Excel</button>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('dashForemanTbl','Foreman Performance')" title="Share on WhatsApp">__WA_ICON__</button>
           </span>
         </h3>
         <div class="box-search-wrap">
@@ -1227,7 +1558,7 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
           <span>Top 5 Delay Vehicle</span>
           <span class="title-right">
             <button type="button" class="dl-mini" onclick="downloadBoxExcel('topVehicleTbl','Top5_Delay_Vehicle','top5_vehicle')">⬇ Excel</button>
-            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('topVehicleTbl','Top 5 Delay Vehicle','top5_vehicle')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('topVehicleTbl','Top 5 Delay Vehicle')" title="Share on WhatsApp">__WA_ICON__</button>
           </span>
         </h3>
         <div class="box-search-wrap">
@@ -1247,7 +1578,7 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
           <span>Top 3 Delay Route</span>
           <span class="title-right">
             <button type="button" class="dl-mini" onclick="downloadBoxExcel('topRouteTbl','Top3_Delay_Route','top3_route')">⬇ Excel</button>
-            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('topRouteTbl','Top 3 Delay Route','top3_route')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('topRouteTbl','Top 3 Delay Route')" title="Share on WhatsApp">__WA_ICON__</button>
           </span>
         </h3>
         <div class="box-search-wrap">
@@ -1271,8 +1602,8 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
         <span>Client Performance</span>
         <span class="title-right">
           <span class="badge-count" id="clientCount"></span>
-          <button type="button" class="dl-mini" onclick="downloadBoxExcel('clientsTbl','Client_Performance','client')">⬇ Excel</button>
-          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('clientsTbl','Client Performance','client')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('clientsTbl','Client_Performance','all')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('clientsTbl','Client Performance')" title="Share on WhatsApp">__WA_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -1292,7 +1623,7 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
         <span class="title-right">
           <span class="badge-count" id="clientRawCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('clientRawTbl','Client_Wise_Raw_Data','client_raw')">⬇ Excel</button>
-          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('clientRawTbl','Client Wise Raw Data','raw_table')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('clientRawTbl','Client Wise Raw Data')" title="Share on WhatsApp">__WA_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -1316,8 +1647,8 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
         <span>Branch Performance</span>
         <span class="title-right">
           <span class="badge-count" id="branchCount"></span>
-          <button type="button" class="dl-mini" onclick="downloadBoxExcel('branchesTbl','Branch_Performance','branch')">⬇ Excel</button>
-          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('branchesTbl','Branch Performance','branch')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('branchesTbl','Branch_Performance','all')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('branchesTbl','Branch Performance')" title="Share on WhatsApp">__WA_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -1337,7 +1668,7 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
         <span class="title-right">
           <span class="badge-count" id="branchRawCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('branchRawTbl','Branch_Wise_Raw_Data','branch_raw')">⬇ Excel</button>
-          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('branchRawTbl','Branch Wise Raw Data','raw_table')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('branchRawTbl','Branch Wise Raw Data')" title="Share on WhatsApp">__WA_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -1362,7 +1693,7 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
         <span class="title-right">
           <span class="badge-count" id="delayCBCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('delayCBTbl','Client_Branch_Wise_Delay','delay_cb')">⬇ Excel</button>
-          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('delayCBTbl','Client & Branch Wise Delay Summary','delay_cb')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('delayCBTbl','Client & Branch Wise Delay Summary')" title="Share on WhatsApp">__WA_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -1371,7 +1702,13 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
       </div>
       <div class="tablewrap">
         <table id="delayCBTbl">
-          <thead><tr><th class="num">#</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="num">Total Trips</th><th class="num">On-Time</th><th class="num">Delay Trips</th><th class="num">Delay %</th><th class="num">Avg Late Hrs</th></tr></thead>
+          <thead>
+            <tr>
+              <th class="num">#</th><th class="col-name">Client</th><th class="col-name">Branch</th>
+              <th class="num">Total Trips</th><th class="num">On-Time</th><th class="num">Delay Trips</th>
+              <th class="num">Delay %</th><th class="num">Avg Late Hrs</th>
+            </tr>
+          </thead>
           <tbody id="delayCBTable"></tbody>
         </table>
       </div>
@@ -1383,7 +1720,7 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
         <span class="title-right">
           <span class="badge-count" id="delayCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('delaysTbl','Delay_Report','delay_cb')">⬇ Excel</button>
-          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('delaysTbl','Delay Report','raw_table')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('delaysTbl','Delay Report')" title="Share on WhatsApp">__WA_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -1399,28 +1736,23 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
     </div>
   </section>
 
-  <!-- ROUTE PERFORMANCE TAB (Route + Client + Branch + Filters) -->
+  <!-- ROUTE PERFORMANCE TAB -->
   <section id="routesSection" class="card hidden">
     <h3 class="section-title">
-      <span>Route Performance (Client &amp; Branch Wise)</span>
+      <span>Route Performance</span>
       <span class="title-right">
         <span class="badge-count" id="routeCount"></span>
-        <button type="button" class="dl-mini" onclick="downloadBoxExcel('routesTbl','Route_Performance','route_visible')">⬇ Excel</button>
-        <button type="button" class="wa-mini" onclick="shareTableWhatsApp('routesTbl','Route Performance','route_visible')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button>
+        <button type="button" class="dl-mini" onclick="downloadBoxExcel('routesTbl','Route_Performance','all')">⬇ Excel</button>
+        <button type="button" class="wa-mini" onclick="shareTableWhatsApp('routesTbl','Route Performance')" title="Share on WhatsApp">__WA_ICON__</button>
       </span>
     </h3>
-    <div class="filter-strip">
-      <select id="routeClientFilter" class="flt-select"><option value="">All Clients</option></select>
-      <select id="routeBranchFilter" class="flt-select"><option value="">All Branches</option></select>
-      <button type="button" id="routeFilterReset" class="flt-reset">Reset Filters</button>
-    </div>
     <div class="box-search-wrap">
       <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-      <input type="search" class="box-search" id="srch-routes" data-tbody="routesTable" placeholder="Search route, client name, or branch name...">
+      <input type="search" class="box-search" id="srch-routes" data-tbody="routesTable" placeholder="Search route only...">
     </div>
     <div class="tablewrap tall">
       <table id="routesTbl">
-        <thead><tr><th class="col-name">Route</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
+        <thead><tr><th class="col-name">Route</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
         <tbody id="routesTable"></tbody>
       </table>
     </div>
@@ -1434,7 +1766,7 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
         <span class="title-right">
           <span class="badge-count" id="arrivalFilterInfo"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('arrivalSummaryTbl','Arrival_Report','arrival')">⬇ Excel</button>
-          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('arrivalSummaryTbl','Arrival Report','arrival')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('arrivalSummaryTbl','Arrival Report')" title="Share on WhatsApp">__WA_ICON__</button>
         </span>
       </h3>
       <div class="date-filter-bar">
@@ -1460,7 +1792,7 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
         <span class="title-right">
           <span class="badge-count" id="arrivalRawCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('arrivalRawTbl','Arrival_Wise_Raw_Data','arrival')">⬇ Excel</button>
-          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('arrivalRawTbl','Arrival Wise Raw Data','raw_table')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('arrivalRawTbl','Arrival Wise Raw Data')" title="Share on WhatsApp">__WA_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -1478,15 +1810,17 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
   </section>
 
   <!-- CHARTS TAB -->
-  <section id="chartsSection" class="hidden"><div class="grid2" id="chartsGrid"></div></section>
+  <section id="chartsSection" class="hidden">
+    <div class="grid2" id="chartsGrid"></div>
+  </section>
 
   <!-- ACTION PLAN TAB -->
   <section id="actionPlanSection" class="hidden">
     <div class="policy-grid">
-      <div class="card" id="policyCard1">
+      <div class="card">
         <h3 class="section-title">
           <span>🚨 Driver Delay Escalation Policy</span>
-          <button type="button" class="wa-mini" onclick="shareListWhatsApp('policyCard1','policyList1','Driver Delay Escalation Policy')" title="Share Screenshot & Text on WhatsApp">__WA_ICON__</button>
+          <button type="button" class="wa-mini" onclick="shareListWhatsApp('policyList1','Driver Delay Escalation Policy')" title="Share on WhatsApp">__WA_ICON__</button>
         </h3>
         <ul class="policy-list" id="policyList1">
           <li><b>1st Delay:</b> Immediate verbal counseling &amp; trip root-cause check.</li>
@@ -1494,10 +1828,10 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
           <li><b>3 or More Delays (Need to Remove):</b> Repeat offender — <b>Need to remove / replace this driver</b> to protect SLA &amp; client score.</li>
         </ul>
       </div>
-      <div class="card" id="policyCard2">
+      <div class="card">
         <h3 class="section-title">
           <span>📈 Performance Increase Kaise Hoga</span>
-          <button type="button" class="wa-mini" onclick="shareListWhatsApp('policyCard2','policyList2','Performance Increase Plan')" title="Share Screenshot & Text on WhatsApp">__WA_ICON__</button>
+          <button type="button" class="wa-mini" onclick="shareListWhatsApp('policyList2','Performance Increase Plan')" title="Share on WhatsApp">__WA_ICON__</button>
         </h3>
         <ul class="policy-list" id="policyList2">
           <li><b>Pre-trip Readiness:</b> Departure se 30 min pehle vehicle check, fuel, tyres &amp; driver rest confirm karein.</li>
@@ -1509,61 +1843,101 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
     </div>
 
     <div class="action-grid">
-      <button type="button" class="action-kpi ak-remove" data-act="remove"><span class="ak-title">🚫 Need to Remove (3+ Delays)</span><span class="ak-num" id="actRemoveCnt">0</span><span class="ak-sub">Click to filter &amp; view raw data</span></button>
-      <button type="button" class="action-kpi ak-warn" data-act="warn"><span class="ak-title">⚠️ Warning — 2 Times (2 Delays)</span><span class="ak-num" id="actWarnCnt">0</span><span class="ak-sub">Click to filter &amp; view raw data</span></button>
-      <button type="button" class="action-kpi ak-watch" data-act="watch"><span class="ak-title">👀 Watch List (1 Delay)</span><span class="ak-num" id="actWatchCnt">0</span><span class="ak-sub">Click to filter &amp; view raw data</span></button>
-      <button type="button" class="action-kpi ak-good" data-act="good"><span class="ak-title">✅ Good Performance (0 Delay)</span><span class="ak-num" id="actGoodCnt">0</span><span class="ak-sub">Click to filter &amp; view raw data</span></button>
+      <button type="button" class="action-kpi ak-remove" data-act="remove">
+        <span class="ak-title">🚫 Need to Remove (3+ Delays)</span><span class="ak-num" id="actRemoveCnt">0</span><span class="ak-sub">Click to filter &amp; view raw data</span>
+      </button>
+      <button type="button" class="action-kpi ak-warn" data-act="warn">
+        <span class="ak-title">⚠️ Warning — 2 Times (2 Delays)</span><span class="ak-num" id="actWarnCnt">0</span><span class="ak-sub">Click to filter &amp; view raw data</span>
+      </button>
+      <button type="button" class="action-kpi ak-watch" data-act="watch">
+        <span class="ak-title">👀 Watch List (1 Delay)</span><span class="ak-num" id="actWatchCnt">0</span><span class="ak-sub">Click to filter &amp; view raw data</span>
+      </button>
+      <button type="button" class="action-kpi ak-good" data-act="good">
+        <span class="ak-title">✅ Good Performance (0 Delay)</span><span class="ak-num" id="actGoodCnt">0</span><span class="ak-sub">Click to filter &amp; view raw data</span>
+      </button>
     </div>
 
     <div class="grid3">
       <div class="card">
         <h3 class="section-title">
           <span>Client Wise — Driver Removal</span>
-          <span class="title-right"><span class="badge-count" id="remClientCnt"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('remClientTbl','Client_Driver_Removal','action_raw')">⬇ Excel</button><button type="button" class="wa-mini" onclick="shareTableWhatsApp('remClientTbl','Client Wise Driver Removal','action_raw')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button></span>
+          <span class="title-right">
+            <span class="badge-count" id="remClientCnt"></span>
+            <button type="button" class="dl-mini" onclick="downloadBoxExcel('remClientTbl','Client_Driver_Removal','action_raw')">⬇ Excel</button>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('remClientTbl','Client Wise Driver Removal')" title="Share on WhatsApp">__WA_ICON__</button>
+          </span>
         </h3>
-        <div class="box-search-wrap"><svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg><input type="search" class="box-search" id="srch-rem-client" data-tbody="remClientTable" placeholder="Search client..."></div>
-        <div class="tablewrap"><table id="remClientTbl"><thead><tr><th class="col-name">Client</th><th class="num">Drivers</th><th class="num">Remove (3+)</th><th class="num">Warn (2)</th><th class="num">Watch (1)</th><th class="num">Good</th><th class="num">Rem %</th></tr></thead><tbody id="remClientTable"></tbody></table></div>
+        <div class="box-search-wrap">
+          <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="search" class="box-search" id="srch-rem-client" data-tbody="remClientTable" placeholder="Search client...">
+        </div>
+        <div class="tablewrap">
+          <table id="remClientTbl">
+            <thead><tr><th class="col-name">Client</th><th class="num">Drivers</th><th class="num">Remove (3+)</th><th class="num">Warn (2)</th><th class="num">Watch (1)</th><th class="num">Good</th><th class="num">Rem %</th></tr></thead>
+            <tbody id="remClientTable"></tbody>
+          </table>
+        </div>
       </div>
+
       <div class="card">
         <h3 class="section-title">
           <span>Branch Wise — Driver Removal</span>
-          <span class="title-right"><span class="badge-count" id="remBranchCnt"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('remBranchTbl','Branch_Driver_Removal','action_raw')">⬇ Excel</button><button type="button" class="wa-mini" onclick="shareTableWhatsApp('remBranchTbl','Branch Wise Driver Removal','action_raw')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button></span>
+          <span class="title-right">
+            <span class="badge-count" id="remBranchCnt"></span>
+            <button type="button" class="dl-mini" onclick="downloadBoxExcel('remBranchTbl','Branch_Driver_Removal','action_raw')">⬇ Excel</button>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('remBranchTbl','Branch Wise Driver Removal')" title="Share on WhatsApp">__WA_ICON__</button>
+          </span>
         </h3>
-        <div class="box-search-wrap"><svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg><input type="search" class="box-search" id="srch-rem-branch" data-tbody="remBranchTable" placeholder="Search branch..."></div>
-        <div class="tablewrap"><table id="remBranchTbl"><thead><tr><th class="col-name">Branch</th><th class="num">Drivers</th><th class="num">Remove (3+)</th><th class="num">Warn (2)</th><th class="num">Watch (1)</th><th class="num">Good</th><th class="num">Rem %</th></tr></thead><tbody id="remBranchTable"></tbody></table></div>
+        <div class="box-search-wrap">
+          <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="search" class="box-search" id="srch-rem-branch" data-tbody="remBranchTable" placeholder="Search branch...">
+        </div>
+        <div class="tablewrap">
+          <table id="remBranchTbl">
+            <thead><tr><th class="col-name">Branch</th><th class="num">Drivers</th><th class="num">Remove (3+)</th><th class="num">Warn (2)</th><th class="num">Watch (1)</th><th class="num">Good</th><th class="num">Rem %</th></tr></thead>
+            <tbody id="remBranchTable"></tbody>
+          </table>
+        </div>
       </div>
+
       <div class="card">
         <h3 class="section-title">
           <span>Foreman Wise — Driver Removal</span>
-          <span class="title-right"><span class="badge-count" id="remForemanCnt"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('remForemanTbl','Foreman_Driver_Removal','action_raw')">⬇ Excel</button><button type="button" class="wa-mini" onclick="shareTableWhatsApp('remForemanTbl','Foreman Wise Driver Removal','action_raw')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button></span>
+          <span class="title-right">
+            <span class="badge-count" id="remForemanCnt"></span>
+            <button type="button" class="dl-mini" onclick="downloadBoxExcel('remForemanTbl','Foreman_Driver_Removal','action_raw')">⬇ Excel</button>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('remForemanTbl','Foreman Wise Driver Removal')" title="Share on WhatsApp">__WA_ICON__</button>
+          </span>
         </h3>
-        <div class="box-search-wrap"><svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg><input type="search" class="box-search" id="srch-rem-foreman" data-tbody="remForemanTable" placeholder="Search foreman..."></div>
-        <div class="tablewrap"><table id="remForemanTbl"><thead><tr><th class="col-name">Foreman</th><th class="num">Drivers</th><th class="num">Remove (3+)</th><th class="num">Warn (2)</th><th class="num">Watch (1)</th><th class="num">Good</th><th class="num">Rem %</th></tr></thead><tbody id="remForemanTable"></tbody></table></div>
+        <div class="box-search-wrap">
+          <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="search" class="box-search" id="srch-rem-foreman" data-tbody="remForemanTable" placeholder="Search foreman...">
+        </div>
+        <div class="tablewrap">
+          <table id="remForemanTbl">
+            <thead><tr><th class="col-name">Foreman</th><th class="num">Drivers</th><th class="num">Remove (3+)</th><th class="num">Warn (2)</th><th class="num">Watch (1)</th><th class="num">Good</th><th class="num">Rem %</th></tr></thead>
+            <tbody id="remForemanTable"></tbody>
+          </table>
+        </div>
       </div>
     </div>
 
-    <!-- DRIVER / VEHICLE ACTION PLAN SUMMARY (Client & Branch Columns + Dropdowns + Search) -->
     <div class="card section-gap">
       <h3 class="section-title">
         <span>Driver / Vehicle Action Plan Summary</span>
         <span class="title-right">
           <span class="badge-count" id="actionPlanCount"></span>
-          <button type="button" class="dl-mini" onclick="downloadBoxExcel('actionPlanTbl','Action_Plan_Summary','action_visible')">⬇ Excel</button>
-          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('actionPlanTbl','Driver / Vehicle Action Plan Summary','action_visible')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('actionPlanTbl','Action_Plan_Summary','action_raw')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('actionPlanTbl','Driver Action Plan Summary')" title="Share on WhatsApp">__WA_ICON__</button>
         </span>
       </h3>
-      <div class="filter-strip">
-        <select id="actClientFilter" class="flt-select"><option value="">All Clients</option></select>
-        <select id="actBranchFilter" class="flt-select"><option value="">All Branches</option></select>
-        <button type="button" id="actFilterReset" class="flt-reset">Reset Filters</button>
-      </div>
       <div class="box-search-wrap">
         <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-        <input type="search" class="box-search" id="srch-action-plan" data-tbody="actionPlanTable" placeholder="Search vehicle no, client name, branch name, status (Remove / Warning / Good)...">
+        <input type="search" class="box-search" id="srch-action-plan" data-tbody="actionPlanTable" placeholder="Search vehicle no, status (Remove / Warning / Good)...">
       </div>
       <div class="tablewrap">
         <table id="actionPlanTbl">
-          <thead><tr><th class="num">#</th><th class="col-name">Vehicle No / Driver</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">Delays</th><th class="num">Delay %</th><th class="num">Action Status</th><th class="col-name">Recommended Action</th></tr></thead>
+          <thead><tr><th class="num">#</th><th class="col-name">Vehicle No / Driver</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">Delays</th><th class="num">Delay %</th><th class="num">Action Status</th><th class="col-name">Recommended Action</th></tr></thead>
           <tbody id="actionPlanTable"></tbody>
         </table>
       </div>
@@ -1575,7 +1949,7 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
         <span class="title-right">
           <span class="badge-count" id="actionRawCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('actionRawTbl','Action_Plan_Raw_Data','action_raw')">⬇ Excel</button>
-          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('actionRawTbl','Action Plan Raw Data','raw_table')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('actionRawTbl','Action Plan Raw Data')" title="Share on WhatsApp">__WA_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -1601,7 +1975,7 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
       </div>
       <div class="ai-stats">
         <div id="aiSummaryStats" style="display:flex;gap:12px;flex-wrap:wrap"></div>
-        <button type="button" class="wa-mini" onclick="shareTableWhatsApp('aiReasonTbl','AI Delay Remarks Summary','ai_raw')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button>
+        <button type="button" class="wa-mini" onclick="shareTableWhatsApp('aiReasonTbl','AI Delay Remarks Summary')" title="Share on WhatsApp">__WA_ICON__</button>
       </div>
     </div>
 
@@ -1609,16 +1983,31 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
       <div class="card">
         <h3 class="section-title">
           <span>One-Word Delay Reason Table</span>
-          <span class="title-right"><span class="badge-count" id="aiReasonCnt"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('aiReasonTbl','AI_Delay_Reasons','ai_raw')">⬇ Excel</button><button type="button" class="wa-mini" onclick="shareTableWhatsApp('aiReasonTbl','AI One-Word Delay Reasons','ai_raw')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button></span>
+          <span class="title-right">
+            <span class="badge-count" id="aiReasonCnt"></span>
+            <button type="button" class="dl-mini" onclick="downloadBoxExcel('aiReasonTbl','AI_Delay_Reasons','ai_raw')">⬇ Excel</button>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('aiReasonTbl','AI One-Word Delay Reasons')" title="Share on WhatsApp">__WA_ICON__</button>
+          </span>
         </h3>
-        <div class="box-search-wrap"><svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg><input type="search" class="box-search" id="srch-ai-reason" data-tbody="aiReasonTable" placeholder="Search one-word reason (Traffic, Tyre, Hold...)..."></div>
-        <div class="tablewrap"><table id="aiReasonTbl"><thead><tr><th class="num">#</th><th class="col-name">One-Word Reason</th><th class="num">Delay Trips</th><th class="num">% Share</th><th class="num">Avg Late Hrs</th><th class="col-name">Sample Remark</th></tr></thead><tbody id="aiReasonTable"></tbody></table></div>
+        <div class="box-search-wrap">
+          <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input type="search" class="box-search" id="srch-ai-reason" data-tbody="aiReasonTable" placeholder="Search one-word reason (Traffic, Tyre, Hold...)...">
+        </div>
+        <div class="tablewrap">
+          <table id="aiReasonTbl">
+            <thead><tr><th class="num">#</th><th class="col-name">One-Word Reason</th><th class="num">Delay Trips</th><th class="num">% Share</th><th class="num">Avg Late Hrs</th><th class="col-name">Sample Remark</th></tr></thead>
+            <tbody id="aiReasonTable"></tbody>
+          </table>
+        </div>
       </div>
 
-      <div class="card" id="aiChartCard">
+      <div class="card">
         <h3 class="section-title">
           <span>AI Delay Reason Chart</span>
-          <span class="title-right"><span class="badge-count" id="aiChartMeta"></span><button type="button" class="wa-mini" onclick="shareElementWhatsApp('aiChartCard','AI Delay Reason Chart','aiReasonTbl','ai_raw')" title="Share Chart Screenshot & Raw Data on WhatsApp">__WA_ICON__</button></span>
+          <span class="title-right">
+            <span class="badge-count" id="aiChartMeta"></span>
+            <button type="button" class="wa-mini" onclick="shareTableWhatsApp('aiReasonTbl','AI Delay Reason Chart')" title="Share on WhatsApp">__WA_ICON__</button>
+          </span>
         </h3>
         <div class="chart-canvas-wrap" style="height:290px"><canvas id="canvas-ai-reasons"></canvas></div>
       </div>
@@ -1627,10 +2016,22 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
     <div class="card" id="aiRawCard">
       <h3 class="section-title">
         <span>AI Analyzed Delay Remarks — Raw Data</span>
-        <span class="title-right"><span class="badge-count" id="aiRawCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('aiRawTbl','AI_Analyzed_Raw_Data','ai_raw')">⬇ Excel</button><button type="button" class="wa-mini" onclick="shareTableWhatsApp('aiRawTbl','AI Analyzed Delay Remarks','raw_table')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button></span>
+        <span class="title-right">
+          <span class="badge-count" id="aiRawCount"></span>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('aiRawTbl','AI_Analyzed_Raw_Data','ai_raw')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('aiRawTbl','AI Analyzed Delay Remarks')" title="Share on WhatsApp">__WA_ICON__</button>
+        </span>
       </h3>
-      <div class="box-search-wrap"><svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg><input type="search" class="box-search" id="srch-ai-raw" data-tbody="aiRawTable" placeholder="Search reason, vehicle, client, branch, foreman, remark..."></div>
-      <div class="tablewrap tall"><table id="aiRawTbl"><thead><tr><th class="num">#</th><th class="num">One-Word Reason</th><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th><th class="num">Late Hrs</th><th class="num">Band</th><th class="col-name">Full Delay Remark</th></tr></thead><tbody id="aiRawTable"></tbody></table></div>
+      <div class="box-search-wrap">
+        <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="search" class="box-search" id="srch-ai-raw" data-tbody="aiRawTable" placeholder="Search reason, vehicle, client, branch, foreman, remark...">
+      </div>
+      <div class="tablewrap tall">
+        <table id="aiRawTbl">
+          <thead><tr><th class="num">#</th><th class="num">One-Word Reason</th><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th><th class="num">Late Hrs</th><th class="num">Band</th><th class="col-name">Full Delay Remark</th></tr></thead>
+          <tbody id="aiRawTable"></tbody>
+        </table>
+      </div>
       <div class="dd-note" id="aiRawNote"></div>
     </div>
   </section>
@@ -1639,10 +2040,22 @@ td.col-name, th.col-name{white-space:normal;word-break:break-word;overflow-wrap:
   <section id="utilisationSection" class="card hidden">
     <h3 class="section-title">
       <span>Vehicle Utilisation</span>
-      <span class="title-right"><span class="badge-count" id="vehicleCount"></span><button type="button" class="dl-mini" onclick="downloadBoxExcel('utilisationTbl','Vehicle_Utilisation','vehicle')">⬇ Excel</button><button type="button" class="wa-mini" onclick="shareTableWhatsApp('utilisationTbl','Vehicle Utilisation','vehicle')" title="Share Screenshot & Raw Data on WhatsApp">__WA_ICON__</button></span>
+      <span class="title-right">
+        <span class="badge-count" id="vehicleCount"></span>
+        <button type="button" class="dl-mini" onclick="downloadBoxExcel('utilisationTbl','Vehicle_Utilisation','all')">⬇ Excel</button>
+        <button type="button" class="wa-mini" onclick="shareTableWhatsApp('utilisationTbl','Vehicle Utilisation')" title="Share on WhatsApp">__WA_ICON__</button>
+      </span>
     </h3>
-    <div class="box-search-wrap"><svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg><input type="search" class="box-search" id="srch-utilisation" data-tbody="utilisationTable" placeholder="Search vehicle number only..."></div>
-    <div class="tablewrap tall"><table id="utilisationTbl"><thead><tr><th class="col-name">Vehicle Number</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead><tbody id="utilisationTable"></tbody></table></div>
+    <div class="box-search-wrap">
+      <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      <input type="search" class="box-search" id="srch-utilisation" data-tbody="utilisationTable" placeholder="Search vehicle number only...">
+    </div>
+    <div class="tablewrap tall">
+      <table id="utilisationTbl">
+        <thead><tr><th class="col-name">Vehicle Number</th><th class="num">Total</th><th class="num">On-Time</th><th class="num">On-Time %</th><th class="num">Delay</th><th class="num">Delay %</th><th class="num">Performance</th></tr></thead>
+        <tbody id="utilisationTable"></tbody>
+      </table>
+    </div>
   </section>
 </main>
 </div>
@@ -1675,7 +2088,9 @@ const AI_RULES_JS = [
 function classifyOneWord(remark){
   const txt = String(remark || '').trim().toLowerCase();
   if(!txt || ['-','--','na','n/a','none','null','delayed','delay','late'].includes(txt)) return 'Unspecified';
-  for(const [label, kws] of AI_RULES_JS){ for(const kw of kws){ if(txt.includes(kw)) return label; } }
+  for(const [label, kws] of AI_RULES_JS){
+    for(const kw of kws){ if(txt.includes(kw)) return label; }
+  }
   return 'Other';
 }
 
@@ -1686,7 +2101,11 @@ function normalizeBand(r){
   if(b === 'Above 10 hrs' || b === '10 Above') return '10 Above';
   if(BAND_ORDER.includes(b)) return b;
   const h = Number(r.lateHrsFloat || 0);
-  return h < 1 ? '0-1 hrs' : (h < 2 ? '1-2 hrs' : (h < 5 ? '2-5 hrs' : (h < 10 ? '5-10 hrs' : '10 Above')));
+  if(h < 1) return '0-1 hrs';
+  if(h < 2) return '1-2 hrs';
+  if(h < 5) return '2-5 hrs';
+  if(h < 10) return '5-10 hrs';
+  return '10 Above';
 }
 
 allRows.forEach(r => {
@@ -1694,20 +2113,38 @@ allRows.forEach(r => {
   r.aiReason = r.isDelayed ? (r.aiReason && r.aiReason !== 'On-Time' ? r.aiReason : classifyOneWord(r.reason)) : 'On-Time';
 });
 
-let selectedClientFilter = '', selectedBranchFilter = '', selectedDelayCB = null;
-let routeClientFilter = '', routeBranchFilter = '', actClientFilter = '', actBranchFilter = '';
-let selectedActionCat = '', selectedActionVehicle = '', selectedActionGroup = null, selectedAIReason = '';
-let arrFromDate = '', arrToDate = '', arrSelectedDate = '', activeDrawer = null;
-let currentDrawerRows = [], currentDrawerFile = 'Trip_Details';
-let lastClientRawRows = [], lastBranchRawRows = [], lastDelayCBRows = [], lastRouteBaseRows = [];
-let lastActionRawRows = [], lastAIRawRows = [], lastArrivalRows = [], lastTop5VehicleNames = [], lastTop3RouteNames = [];
-const chartInstances = {}, chartQueries = {}, chartRawOpen = {};
+let selectedClientFilter = '';
+let selectedBranchFilter = '';
+let selectedDelayCB = null;
+let selectedActionCat = '';
+let selectedActionVehicle = '';
+let selectedActionGroup = null;
+let selectedAIReason = '';
+let arrFromDate = '';
+let arrToDate = '';
+let arrSelectedDate = '';
+let activeDrawer = null;
+let currentDrawerRows = [];
+let currentDrawerFile = 'Trip_Details';
+let lastClientRawRows = [];
+let lastBranchRawRows = [];
+let lastDelayCBRows = [];
+let lastActionRawRows = [];
+let lastAIRawRows = [];
+let lastArrivalRows = [];
+let lastTop5VehicleNames = [];
+let lastTop3RouteNames = [];
+
+const chartInstances = {};
+const chartQueries = {};
+const chartRawOpen = {};
 let chartDataCache = {};
 
 const valueLabelPlugin = {
   id: 'valueLabelPlugin',
   afterDatasetsDraw(chart){
-    const { ctx } = chart; ctx.save();
+    const { ctx } = chart;
+    ctx.save();
     const chartType = chart.config.type;
     chart.data.datasets.forEach((dataset, dsIdx) => {
       const meta = chart.getDatasetMeta(dsIdx);
@@ -1715,18 +2152,28 @@ const valueLabelPlugin = {
       if(chartType === 'doughnut'){
         const total = dataset.data.reduce((a, b) => a + Number(b || 0), 0);
         meta.data.forEach((arc, i) => {
-          const val = Number(dataset.data[i] || 0); if(val <= 0) return;
-          const pos = arc.tooltipPosition(), p = total ? Math.round((val / total) * 1000) / 10 : 0;
-          ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.font = 'bold 12px Inter, Segoe UI, Arial, sans-serif'; ctx.fillText(`${val}`, pos.x, pos.y - 7);
-          ctx.font = 'bold 10px Inter, Segoe UI, Arial, sans-serif'; ctx.fillText(`(${p}%)`, pos.x, pos.y + 8);
+          const val = Number(dataset.data[i] || 0);
+          if(val <= 0) return;
+          const pos = arc.tooltipPosition();
+          const p = total ? Math.round((val / total) * 1000) / 10 : 0;
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 12px Inter, Segoe UI, Arial, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`${val}`, pos.x, pos.y - 7);
+          ctx.font = 'bold 10px Inter, Segoe UI, Arial, sans-serif';
+          ctx.fillText(`(${p}%)`, pos.x, pos.y + 8);
         });
       } else {
         meta.data.forEach((bar, i) => {
-          const val = Number(dataset.data[i] || 0); if(val <= 0) return;
+          const val = Number(dataset.data[i] || 0);
+          if(val <= 0) return;
           const pos = bar.tooltipPosition();
-          ctx.fillStyle = '#0f172a'; ctx.font = 'bold 10px Inter, Segoe UI, Arial, sans-serif';
-          ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(`${val}`, pos.x, bar.y - 3);
+          ctx.fillStyle = '#0f172a';
+          ctx.font = 'bold 10px Inter, Segoe UI, Arial, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(`${val}`, pos.x, bar.y - 3);
         });
       }
     });
@@ -1738,22 +2185,10 @@ const $ = id => document.getElementById(id);
 function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function pct(a, b){ return b ? Math.round((a / b) * 1000) / 10 : 0; }
 
-function showToast(msg){
-  let el = $('waToast');
-  if(!el){ el = document.createElement('div'); el.id = 'waToast'; el.className = 'wa-toast'; document.body.appendChild(el); }
-  el.textContent = msg; el.classList.add('show');
-  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 5000);
-}
-
-function populateSelect(selId, values, currentVal, allLabel){
-  const sel = $(selId); if(!sel) return;
-  sel.innerHTML = [`<option value="">${allLabel}</option>`]
-    .concat(values.map(v => `<option value="${esc(v)}"${v === currentVal ? ' selected' : ''}>${esc(v)}</option>`)).join('');
-}
-
 function isoToDisplay(iso){
   if(!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso || 'Unknown';
-  const [y, m, d] = iso.split('-'); return `${d}-${m}-${y}`;
+  const [y, m, d] = iso.split('-');
+  return `${d}-${m}-${y}`;
 }
 
 function getRowArrivalDate(r){
@@ -1762,18 +2197,28 @@ function getRowArrivalDate(r){
   let m = s.match(/\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b/);
   if(m) return `${m[1]}-${String(m[2]).padStart(2,'0')}-${String(m[3]).padStart(2,'0')}`;
   m = s.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})\b/);
-  if(m){ let y = parseInt(m[3], 10); if(y < 100) y += 2000; return `${y}-${String(m[2]).padStart(2,'0')}-${String(m[1]).padStart(2,'0')}`; }
+  if(m){
+    let y = parseInt(m[3], 10);
+    if(y < 100) y += 2000;
+    return `${y}-${String(m[2]).padStart(2,'0')}-${String(m[1]).padStart(2,'0')}`;
+  }
   return '';
 }
 
 function fileStamp(){
-  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
-function csvCell(v){ return `"${String(v ?? '').replace(/\s+/g, ' ').trim().replace(/"/g, '""')}"`; }
+
+function csvCell(v){
+  const s = String(v ?? '').replace(/\s+/g, ' ').trim();
+  return `"${s.replace(/"/g, '""')}"`;
+}
 
 function tableToAOA(tableId){
-  const tbl = $(tableId); if(!tbl) return [];
+  const tbl = $(tableId);
+  if(!tbl) return [];
   const aoa = [];
   tbl.querySelectorAll('tr').forEach(tr => {
     if(tr.style.display === 'none') return;
@@ -1784,46 +2229,30 @@ function tableToAOA(tableId){
 }
 
 function rawRowsToAOA(rows){
-  const aoa = [['#','Trip ID','Vehicle No','Client','Branch (Controlling Staff)','Foreman','Route','Final Touching','Arrival Date','Late Hrs','Delay Band','AI Reason','Status','Remarks']];
-  rows.forEach((r, i) => aoa.push([i+1, r.tripId||'', r.vehicle||'', r.client||'', r.branch||'', r.foreman||'', r.route||'', r.finalTouching||'', isoToDisplay(getRowArrivalDate(r)), r.lateHrs||'', r.delayBand||'On-Time', r.aiReason||'On-Time', r.isDelayed?'Delay':'On-Time', r.reason||'']));
+  const header = ['#','Trip ID','Vehicle No','Client','Branch (Controlling Staff)','Foreman','Route','Final Touching','Arrival Date','Late Hrs','Delay Band','AI Reason','Status','Remarks'];
+  const aoa = [header];
+  rows.forEach((r, i) => {
+    aoa.push([
+      i + 1, r.tripId || '', r.vehicle || '', r.client || '', r.branch || '',
+      r.foreman || '', r.route || '', r.finalTouching || '', isoToDisplay(getRowArrivalDate(r)),
+      r.lateHrs || '', r.delayBand || 'On-Time', r.aiReason || 'On-Time', r.isDelayed ? 'Delay' : 'On-Time', r.reason || ''
+    ]);
+  });
   return aoa;
 }
 
 function autoColWidths(aoa){
-  const w = [];
-  aoa.forEach(row => row.forEach((c, i) => { const l = String(c ?? '').length; if(!w[i] || l > w[i]) w[i] = l; }));
-  return w.map(x => ({ wch: Math.min(Math.max((x || 8) + 3, 10), 42) }));
+  const widths = [];
+  aoa.forEach(row => {
+    row.forEach((cell, i) => {
+      const len = String(cell ?? '').length;
+      if(!widths[i] || len > widths[i]) widths[i] = len;
+    });
+  });
+  return widths.map(w => ({ wch: Math.min(Math.max((w || 8) + 3, 10), 42) }));
 }
 
-function getVisibleActionRawRows(){
-  const tbody = $('actionPlanTable'); if(!tbody) return lastActionRawRows;
-  const vis = new Set();
-  tbody.querySelectorAll('tr[data-actveh]').forEach(tr => { if(tr.style.display !== 'none') vis.add(tr.dataset.actveh); });
-  if(!vis.size) return [];
-  const base = lastActionRawRows.filter(r => vis.has(r.vehicle));
-  const q = ($('srch-action-plan') ? $('srch-action-plan').value : '').trim().toLowerCase();
-  if(!q) return base;
-  const terms = q.split(/\s+/).filter(Boolean);
-  const refined = base.filter(r => terms.some(t => `${r.vehicle||''} ${r.client||''} ${r.branch||''} ${r.foreman||''}`.toLowerCase().includes(t)));
-  return refined.length ? refined : base;
-}
-
-function getVisibleRouteRawRows(){
-  const tbody = $('routesTable'); if(!tbody) return lastRouteBaseRows;
-  const pairs = new Set();
-  tbody.querySelectorAll('tr[data-rtkey]').forEach(tr => { if(tr.style.display !== 'none') pairs.add(tr.dataset.rtkey); });
-  if(!pairs.size) return [];
-  const base = lastRouteBaseRows.filter(r => pairs.has(`${r.route || 'Unknown'}|||${r.client || 'Unknown'}`));
-  const q = ($('srch-routes') ? $('srch-routes').value : '').trim().toLowerCase();
-  if(!q) return base;
-  const terms = q.split(/\s+/).filter(Boolean);
-  const refined = base.filter(r => terms.every(t => `${r.route||''} ${r.client||''} ${r.branch||''}`.toLowerCase().includes(t)));
-  return refined.length ? refined : base;
-}
-
-function getReferenceRawRows(scope, tableId){
-  if(scope === 'action_visible') return getVisibleActionRawRows();
-  if(scope === 'route_visible') return getVisibleRouteRawRows();
+function getReferenceRawRows(scope){
   if(scope === 'delayed') return allRows.filter(r => r.isDelayed);
   if(scope === 'delay_cb') return lastDelayCBRows;
   if(scope === 'arrival') return lastArrivalRows;
@@ -1831,11 +2260,13 @@ function getReferenceRawRows(scope, tableId){
   if(scope === 'branch_raw') return lastBranchRawRows;
   if(scope === 'action_raw') return lastActionRawRows;
   if(scope === 'ai_raw') return lastAIRawRows;
-  if(scope === 'top5_vehicle'){ const s = new Set(lastTop5VehicleNames); return allRows.filter(r => s.has(r.vehicle)); }
-  if(scope === 'top3_route'){ const s = new Set(lastTop3RouteNames); return allRows.filter(r => s.has(r.route)); }
-  if(scope && ['client','branch','foreman','route','vehicle'].includes(scope) && tableId){
-    const names = new Set(tableToAOA(tableId).slice(1).map(r => r[0]).filter(Boolean));
-    if(names.size) return allRows.filter(r => names.has(String(r[scope] || 'Unknown')));
+  if(scope === 'top5_vehicle'){
+    const set = new Set(lastTop5VehicleNames);
+    return allRows.filter(r => set.has(r.vehicle));
+  }
+  if(scope === 'top3_route'){
+    const set = new Set(lastTop3RouteNames);
+    return allRows.filter(r => set.has(r.route));
   }
   return allRows;
 }
@@ -1844,427 +2275,590 @@ function exportTwoSheetExcel(summaryAOA, rawAOA, baseName){
   const stamp = fileStamp();
   if(typeof XLSX !== 'undefined' && XLSX.utils){
     const wb = XLSX.utils.book_new();
-    const wsS = XLSX.utils.aoa_to_sheet(summaryAOA); wsS['!cols'] = autoColWidths(summaryAOA); XLSX.utils.book_append_sheet(wb, wsS, 'Summary');
-    const wsR = XLSX.utils.aoa_to_sheet(rawAOA); wsR['!cols'] = autoColWidths(rawAOA); XLSX.utils.book_append_sheet(wb, wsR, 'Raw_Data');
+    const wsSummary = XLSX.utils.aoa_to_sheet(summaryAOA);
+    wsSummary['!cols'] = autoColWidths(summaryAOA);
+    XLSX.utils.book_append_sheet(wb, wsSummary, 'Summary');
+
+    const wsRaw = XLSX.utils.aoa_to_sheet(rawAOA);
+    wsRaw['!cols'] = autoColWidths(rawAOA);
+    XLSX.utils.book_append_sheet(wb, wsRaw, 'Raw_Data');
+
     XLSX.writeFile(wb, `${baseName}_${stamp}.xlsx`);
     return;
   }
-  const lines = [...summaryAOA.map(r => r.map(csvCell).join(',')), '', csvCell('RAW DATA'), ...rawAOA.map(r => r.map(csvCell).join(','))];
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\r\n')], {type:'text/csv;charset=utf-8;'}));
-  a.download = `${baseName}_${stamp}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 150);
+  const lines = [];
+  summaryAOA.forEach(r => lines.push(r.map(csvCell).join(',')));
+  lines.push('');
+  lines.push(csvCell('REFERENCE RAW DATA'));
+  rawAOA.forEach(r => lines.push(r.map(csvCell).join(',')));
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${baseName}_${stamp}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 150);
 }
 
 function downloadBoxExcel(tableId, name, scope){
-  const aoa = tableToAOA(tableId); if(!aoa.length) return;
-  exportTwoSheetExcel(aoa, rawRowsToAOA(getReferenceRawRows(scope, tableId)), name);
+  const summaryAOA = tableToAOA(tableId);
+  if(!summaryAOA.length) return;
+  const rawAOA = rawRowsToAOA(getReferenceRawRows(scope));
+  exportTwoSheetExcel(summaryAOA, rawAOA, name);
 }
+
 function downloadCurrentDrawer(){
   if(!currentDrawerRows.length) return;
-  exportTwoSheetExcel([[$('drawerTitle').textContent, `Total Trips: ${currentDrawerRows.length}`]], rawRowsToAOA(currentDrawerRows), currentDrawerFile);
+  const summaryAOA = [[$('drawerTitle').textContent, `Total Trips: ${currentDrawerRows.length}`]];
+  exportTwoSheetExcel(summaryAOA, rawRowsToAOA(currentDrawerRows), currentDrawerFile);
 }
 
-// ---------- WhatsApp Table Screenshot + Raw Data Text Share ----------
-function formatRawTripsText(rawRows, maxChars){
-  if(!rawRows || !rawRows.length) return '';
-  const ordered = [...rawRows].sort((a, b) => Number(Boolean(b.isDelayed)) - Number(Boolean(a.isDelayed)));
-  const lines = ['', '*Raw Data (Trips):*'];
-  let used = lines.join('\n').length, shown = 0;
-  for(let i = 0; i < ordered.length; i++){
-    const r = ordered[i];
-    const st = r.isDelayed ? `Delay ${r.lateHrs || r.delayBand}` : 'On-Time';
-    const rem = r.reason ? ` | ${String(r.reason).replace(/\s+/g,' ').slice(0, 44)}` : '';
-    const line = `${i+1}. ${r.vehicle} | ${r.client} | ${r.branch} | ${r.route} | ${st}${rem}`;
-    if(used + line.length + 2 > maxChars) break;
-    lines.push(line); used += line.length + 1; shown++;
-  }
-  if(shown < ordered.length) lines.push(`...and ${ordered.length - shown} more trips in dashboard`);
-  return lines.join('\n');
+// ---------- Per-Box WhatsApp Share Helpers ----------
+function openWhatsAppText(text){
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
 }
 
-function formatAOAForWhatsApp(aoa, title, maxRows = 14){
+function formatAOAForWhatsApp(aoa, title){
   if(!aoa || aoa.length <= 1) return '';
+  const headers = aoa[0];
   const body = aoa.slice(1).filter(r => r.length > 1 || (r[0] && !/no data|no matching|no trips|no delayed/i.test(r[0])));
   if(!body.length) return '';
-  const lines = [`*${title}*`, aoa[0].join(' | '), '--------------------'];
-  body.slice(0, maxRows).forEach(r => lines.push(r.map(c => String(c || '').slice(0, 38)).join(' | ')));
-  if(body.length > maxRows) lines.push(`...and ${body.length - maxRows} more rows`);
+  const limit = 20;
+  const lines = [`*${title}*`, headers.join(' | '), '--------------------'];
+  body.slice(0, limit).forEach(r => {
+    lines.push(r.map(c => String(c || '').slice(0, 45)).join(' | '));
+  });
+  if(body.length > limit){
+    lines.push(`...and ${body.length - limit} more rows in dashboard`);
+  }
   return lines.join('\n');
 }
 
-async function captureTableScreenshotBlob(tableId, title){
-  if(typeof html2canvas === 'undefined') return null;
-  const orig = $(tableId); if(!orig) return null;
-  const wrap = document.createElement('div');
-  wrap.style.cssText = 'position:fixed;left:-9999px;top:0;background:#fff;padding:14px 16px;border-radius:12px;border:1px solid #cbd5e1;font-family:Inter,Segoe UI,Arial,sans-serif;color:#17233b;width:max-content;min-width:720px;max-width:1380px;z-index:-1;';
-  const hdr = document.createElement('div');
-  hdr.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding-bottom:6px;border-bottom:2px solid #e2e8f0;';
-  hdr.innerHTML = `<span style="font-size:14px;font-weight:800;color:#0f172a;">${esc(title)}</span><span style="font-size:10.5px;font-weight:600;color:#64748b;">Fleet Dashboard · ${new Date().toLocaleString('en-IN')}</span>`;
-  wrap.appendChild(hdr);
+function shareTableWhatsApp(tableId, title){
+  const msg = formatAOAForWhatsApp(tableToAOA(tableId), title);
+  if(!msg){ alert('No data available in this box to share on WhatsApp.'); return; }
+  openWhatsAppText(msg);
+}
 
-  const clone = orig.cloneNode(true); clone.removeAttribute('id');
-  clone.style.cssText = 'width:100%;border-collapse:collapse;font-size:11.5px;background:#fff;';
-  const origRows = [...orig.querySelectorAll('tbody tr')], cloneRows = [...clone.querySelectorAll('tbody tr')];
-  let visibleCount = 0; const MAX_IMG_ROWS = 40;
-  cloneRows.forEach((tr, idx) => {
-    if(origRows[idx] && origRows[idx].style.display === 'none'){ tr.remove(); }
-    else { visibleCount++; if(visibleCount > MAX_IMG_ROWS) tr.remove(); }
-  });
-  clone.querySelectorAll('th').forEach(th => { th.style.position = 'static'; th.style.background = '#e2e8f0'; });
-  wrap.appendChild(clone);
-  if(visibleCount > MAX_IMG_ROWS){
-    const foot = document.createElement('div');
-    foot.style.cssText = 'margin-top:8px;font-size:10px;font-weight:700;color:#64748b;text-align:right;';
-    foot.textContent = `Showing top ${MAX_IMG_ROWS} of ${visibleCount} filtered rows`;
-    wrap.appendChild(foot);
+function shareChartWhatsApp(chartId){
+  const def = CHART_DEFS.find(d => d.id === chartId);
+  const title = def ? def.title : chartId;
+  const cache = chartDataCache[chartId];
+  if(!cache || !cache.summaryAOA || cache.summaryAOA.length <= 1){
+    alert('No chart data available to share on WhatsApp.');
+    return;
   }
-  document.body.appendChild(wrap);
-  try{
-    const canvas = await html2canvas(wrap, { backgroundColor: '#ffffff', scale: 2, useCORS: true, logging: false });
-    return await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-  } catch(_e){ return null; } finally { wrap.remove(); }
+  const msg = formatAOAForWhatsApp(cache.summaryAOA, title);
+  if(msg) openWhatsAppText(msg);
 }
 
-async function captureElementScreenshotBlob(el){
-  if(typeof html2canvas === 'undefined' || !el) return null;
-  try{
-    const canvas = await html2canvas(el, { backgroundColor: '#ffffff', scale: 2, useCORS: true, logging: false });
-    return await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-  } catch(_e){ return null; }
+function shareDrawerWhatsApp(){
+  const title = $('drawerTitle') ? $('drawerTitle').textContent : 'Trip Details';
+  shareTableWhatsApp('drawerTbl', title);
 }
 
-async function dispatchWhatsAppWithScreenshot(blob, baseName, text){
-  const safeFile = `${baseName.replace(/[^a-zA-Z0-9]+/g, '_')}_${fileStamp()}.png`;
-  const trimmed = text.length > 2600 ? text.slice(0, 2570) + '\n...more in dashboard' : text;
-  if(blob && navigator.share && navigator.canShare){
-    try{
-      const file = new File([blob], safeFile, { type: 'image/png' });
-      if(navigator.canShare({ files: [file] })){ await navigator.share({ files: [file], title: baseName, text: trimmed }); return; }
-    } catch(err){ if(err && err.name === 'AbortError') return; }
-  }
-  let copied = false;
-  if(blob && navigator.clipboard && window.ClipboardItem){
-    try{ await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); copied = true; } catch(_e){}
-  }
-  if(blob){
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href = url; a.download = safeFile; document.body.appendChild(a); a.click();
-    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 400);
-  }
-  window.open(`https://wa.me/?text=${encodeURIComponent(trimmed)}`, '_blank');
-  showToast(blob ? (copied ? '📸 Screenshot copied & saved! WhatsApp me Ctrl+V se paste karein (raw data text ready hai).' : '📸 Screenshot download ho gaya & WhatsApp raw data text ke sath open ho gaya — image attach karein.') : 'WhatsApp raw data text ke sath open ho gaya.');
-}
-
-async function shareTableWhatsApp(tableId, title, scope){
-  const summaryText = formatAOAForWhatsApp(tableToAOA(tableId), title, scope === 'raw_table' ? 20 : 12);
-  if(!summaryText){ alert('No data available in this box to share on WhatsApp.'); return; }
-  showToast('📸 Generating table screenshot...');
-  let finalText = summaryText;
-  if(scope && scope !== 'raw_table'){
-    finalText += formatRawTripsText(getReferenceRawRows(scope, tableId), Math.max(450, 2450 - summaryText.length));
-  }
-  await dispatchWhatsAppWithScreenshot(await captureTableScreenshotBlob(tableId, title), title, finalText);
-}
-
-async function shareChartWhatsApp(chartId){
-  const def = CHART_DEFS.find(d => d.id === chartId), title = def ? def.title : chartId, cache = chartDataCache[chartId];
-  if(!cache || !cache.summaryAOA || cache.summaryAOA.length <= 1){ alert('No chart data available to share.'); return; }
-  showToast('📸 Generating chart screenshot...');
-  const summaryText = formatAOAForWhatsApp(cache.summaryAOA, title, 14);
-  const finalText = summaryText + formatRawTripsText(cache.rawRows || [], Math.max(450, 2450 - summaryText.length));
-  await dispatchWhatsAppWithScreenshot(await captureElementScreenshotBlob($(`chart-card-${chartId}`)), title, finalText);
-}
-
-async function shareElementWhatsApp(elId, title, tableId, scope){
-  showToast('📸 Generating screenshot...');
-  const summaryText = formatAOAForWhatsApp(tableToAOA(tableId), title, 12) || `*${title}*`;
-  const finalText = summaryText + formatRawTripsText(getReferenceRawRows(scope, tableId), Math.max(450, 2450 - summaryText.length));
-  await dispatchWhatsAppWithScreenshot(await captureElementScreenshotBlob($(elId)), title, finalText);
-}
-
-async function shareDrawerWhatsApp(){
-  await shareTableWhatsApp('drawerTbl', $('drawerTitle') ? $('drawerTitle').textContent : 'Trip Details', 'raw_table');
-}
-
-async function shareTopSummaryWhatsApp(){
+function shareTopSummaryWhatsApp(){
   if(!allRows.length){ alert('No data available to share on WhatsApp.'); return; }
-  showToast('📸 Generating summary screenshot...');
-  const total = allRows.length, dTrips = allRows.filter(r => r.isDelayed), delayed = dTrips.length, onTime = total - delayed;
-  const baseText = [
+  const total = allRows.length;
+  const dTrips = allRows.filter(r => r.isDelayed);
+  const delayed = dTrips.length;
+  const onTime = total - delayed;
+  const lines = [
     '*Fleet Dashboard Summary*',
     `Trip Closed: *${total}* | On-Time: *${onTime}* (${pct(onTime, total)}%) | Delay: *${delayed}* (${pct(delayed, total)}%)`,
-    '', '*Delay Bands:*',
-    ...BAND_ORDER.map(b => { const c = dTrips.filter(r => r.delayBand === b).length; return `• ${b}: *${c}* (${pct(c, delayed)}%)`; })
-  ].join('\n');
-  await dispatchWhatsAppWithScreenshot(await captureElementScreenshotBlob($('topSummaryCapture')), 'Fleet_Dashboard_Summary', baseText + formatRawTripsText(dTrips, Math.max(450, 2450 - baseText.length)));
+    '',
+    '*Delay Bands:*',
+    ...BAND_ORDER.map(b => {
+      const c = dTrips.filter(r => r.delayBand === b).length;
+      return `• ${b}: *${c}* (${pct(c, delayed)}%)`;
+    })
+  ];
+  openWhatsAppText(lines.join('\n'));
 }
 
-async function shareListWhatsApp(cardId, listId, title){
-  const ul = $(listId); if(!ul) return;
+function shareListWhatsApp(listId, title){
+  const ul = $(listId);
+  if(!ul) return;
   const items = [...ul.querySelectorAll('li')].map(li => `• ${li.textContent.replace(/\s+/g, ' ').trim()}`);
   if(!items.length) return;
-  showToast('📸 Generating screenshot...');
-  await dispatchWhatsAppWithScreenshot(await captureElementScreenshotBlob($(cardId)), title, [`*${title}*`, ...items].join('\n'));
+  openWhatsAppText([`*${title}*`, ...items].join('\n'));
 }
 
 function buildClientBranchDelayStats(rows){
   const map = {};
   rows.forEach(r => {
-    const client = r.client || 'Unknown', branch = r.branch || 'Unknown', key = `${client}|||${branch}`;
+    const client = r.client || 'Unknown';
+    const branch = r.branch || 'Unknown';
+    const key = `${client}|||${branch}`;
     if(!map[key]) map[key] = { client, branch, total: 0, onTime: 0, delayed: 0, hrsSum: 0 };
     map[key].total++;
-    if(r.isDelayed){ map[key].delayed++; map[key].hrsSum += Number(r.lateHrsFloat || 0); } else map[key].onTime++;
+    if(r.isDelayed){
+      map[key].delayed++;
+      map[key].hrsSum += Number(r.lateHrsFloat || 0);
+    } else {
+      map[key].onTime++;
+    }
   });
-  return Object.values(map).filter(x => x.delayed > 0)
-    .map(x => ({ ...x, delayPct: pct(x.delayed, x.total), avgHrs: x.delayed ? Math.round((x.hrsSum / x.delayed) * 10) / 10 : 0 }))
+  return Object.values(map)
+    .filter(x => x.delayed > 0)
+    .map(x => ({
+      ...x,
+      delayPct: pct(x.delayed, x.total),
+      avgHrs: x.delayed ? Math.round((x.hrsSum / x.delayed) * 10) / 10 : 0
+    }))
     .sort((a, b) => b.delayed - a.delayed || b.delayPct - a.delayPct || b.total - a.total);
 }
 
 function rowMatchesQuery(r, q){
-  const s = String(q || '').trim().toLowerCase(); if(!s) return true;
+  const s = String(q || '').trim().toLowerCase();
+  if(!s) return true;
   const hay = `${r.tripId||''} ${r.vehicle||''} ${r.client||''} ${r.branch||''} ${r.foreman||''} ${r.route||''} ${r.finalTouching||''} ${r.delayBand||''} ${r.aiReason||''} ${r.reason||''}`.toLowerCase();
   return s.split(/\s+/).filter(Boolean).every(t => hay.includes(t));
 }
 
 function applyBoxSearchInput(inputEl){
-  const tbodyId = inputEl.dataset.tbody, tbody = tbodyId ? $(tbodyId) : null;
+  const tbodyId = inputEl.dataset.tbody;
+  const tbody = tbodyId ? $(tbodyId) : null;
   if(!tbody) return;
-  const terms = String(inputEl.value || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
-  let visible = 0;
+  const q = String(inputEl.value || '').trim().toLowerCase();
+  const terms = q ? q.split(/\s+/).filter(Boolean) : [];
   tbody.querySelectorAll('tr').forEach(tr => {
-    const show = !terms.length || terms.every(t => tr.textContent.toLowerCase().includes(t));
-    tr.style.display = show ? '' : 'none';
-    if(show) visible++;
+    if(!terms.length){ tr.style.display = ''; return; }
+    const txt = tr.textContent.toLowerCase();
+    tr.style.display = terms.every(t => txt.includes(t)) ? '' : 'none';
   });
-  if(tbodyId === 'actionPlanTable' && $('actionPlanCount')){
-    const tot = tbody.querySelectorAll('tr[data-actveh]').length;
-    $('actionPlanCount').textContent = terms.length ? `(${visible} of ${tot} drivers/vehicles · search)` : `(${tot} drivers/vehicles${(selectedActionCat || actClientFilter || actBranchFilter) ? ' · filtered' : ''})`;
-  }
-  if(tbodyId === 'routesTable' && $('routeCount')){
-    const tot = tbody.querySelectorAll('tr[data-rtkey]').length;
-    $('routeCount').textContent = terms.length ? `(${visible} of ${tot} route-client rows · search)` : `(${tot} route-client rows${(routeClientFilter || routeBranchFilter) ? ' · filtered' : ''})`;
-  }
 }
 
-function applyAllBoxSearches(){ document.querySelectorAll('.box-search').forEach(inp => { if(inp.dataset.tbody) applyBoxSearchInput(inp); }); }
-document.querySelectorAll('.box-search').forEach(inp => { if(inp.dataset.tbody) inp.addEventListener('input', () => applyBoxSearchInput(inp)); });
+function applyAllBoxSearches(){
+  document.querySelectorAll('.box-search').forEach(inp => {
+    if(inp.dataset.tbody) applyBoxSearchInput(inp);
+  });
+}
+
+document.querySelectorAll('.box-search').forEach(inp => {
+  if(inp.dataset.tbody){
+    inp.addEventListener('input', () => applyBoxSearchInput(inp));
+  }
+});
 
 function groupStats(rows, key){
   const map = {};
   rows.forEach(r => {
     const k = r[key] || 'Unknown';
     if(!map[k]) map[k] = { name: k, total: 0, delayed: 0, onTime: 0 };
-    map[k].total++; if(r.isDelayed) map[k].delayed++; else map[k].onTime++;
+    map[k].total++;
+    if(r.isDelayed) map[k].delayed++;
+    else map[k].onTime++;
   });
   return Object.values(map).map(x => ({ ...x, perf: pct(x.onTime, x.total), delayPct: pct(x.delayed, x.total) }));
 }
 
-function renderPerfCell(val){ return `<span class="pill ${val >= 80 ? 'ok' : 'late'}">${val}%</span>`; }
+function renderPerfCell(val){
+  return `<span class="pill ${val >= 80 ? 'ok' : 'late'}">${val}%</span>`;
+}
+
 function renderPerfRows(items, emptyMsg){
   if(!items.length) return `<tr><td colspan="6" class="empty-cell">${emptyMsg}</td></tr>`;
-  return items.map(x => `<tr><td class="col-name" title="${esc(x.name)}"><b>${esc(x.name)}</b></td><td class="num c-blue">${x.total}</td><td class="num c-ok">${x.onTime}</td><td class="num c-late">${x.delayed}</td><td class="num c-late">${x.delayPct}%</td><td class="num">${renderPerfCell(x.perf)}</td></tr>`).join('');
+  return items.map(x => `
+    <tr>
+      <td class="col-name" title="${esc(x.name)}"><b>${esc(x.name)}</b></td>
+      <td class="num c-blue">${x.total}</td>
+      <td class="num c-ok">${x.onTime}</td>
+      <td class="num c-late">${x.delayed}</td>
+      <td class="num c-late">${x.delayPct}%</td>
+      <td class="num">${renderPerfCell(x.perf)}</td>
+    </tr>
+  `).join('');
 }
 
 function renderFullTabRows(items, emptyMsg, filterKind = ''){
   if(!items.length) return `<tr><td colspan="7" class="empty-cell">${emptyMsg}</td></tr>`;
-  const activeSel = filterKind === 'client' ? selectedClientFilter.trim().toLowerCase() : (filterKind === 'branch' ? selectedBranchFilter.trim().toLowerCase() : '');
+  const activeSel = filterKind === 'client'
+    ? selectedClientFilter.trim().toLowerCase()
+    : (filterKind === 'branch' ? selectedBranchFilter.trim().toLowerCase() : '');
   return items.map(x => {
     const isSel = filterKind && activeSel && activeSel === String(x.name || '').trim().toLowerCase();
-    const attrs = filterKind ? `class="row-clickable${isSel ? ' row-selected' : ''}" data-${filterKind}="${esc(x.name)}" title="Click to filter raw data below"` : '';
-    return `<tr ${attrs}><td class="col-name"><b>${esc(x.name)}</b></td><td class="num c-blue">${x.total}</td><td class="num c-ok">${x.onTime}</td><td class="num c-ok">${x.perf}%</td><td class="num c-late">${x.delayed}</td><td class="num c-late">${x.delayPct}%</td><td class="num">${renderPerfCell(x.perf)}</td></tr>`;
+    const attrs = filterKind
+      ? `class="row-clickable${isSel ? ' row-selected' : ''}" data-${filterKind}="${esc(x.name)}" title="Click to filter raw data below"`
+      : '';
+    return `
+      <tr ${attrs}>
+        <td class="col-name"><b>${esc(x.name)}</b></td>
+        <td class="num c-blue">${x.total}</td>
+        <td class="num c-ok">${x.onTime}</td>
+        <td class="num c-ok">${x.perf}%</td>
+        <td class="num c-late">${x.delayed}</td>
+        <td class="num c-late">${x.delayPct}%</td>
+        <td class="num">${renderPerfCell(x.perf)}</td>
+      </tr>
+    `;
   }).join('');
 }
 
 function renderRawTripRows(rows, emptyMsg){
   if(!rows.length) return `<tr><td colspan="12" class="empty-cell">${emptyMsg}</td></tr>`;
-  return rows.slice(0, MAX_DD_ROWS).map((r, i) => `<tr><td class="num">${i+1}</td><td>${esc(r.tripId||'-')}</td><td><b>${esc(r.vehicle)}</b></td><td class="col-name">${esc(r.client)}</td><td class="col-name">${esc(r.branch)}</td><td class="col-name">${esc(r.foreman)}</td><td class="col-name">${esc(r.route)}</td><td class="col-name">${esc(r.finalTouching||'-')}</td><td class="num">${r.isDelayed ? `<span class="pill late">${esc(r.lateHrs||'Delayed')}</span>` : '-'}</td><td class="num">${r.isDelayed ? `<span class="pill amber">${esc(r.delayBand)}</span>` : '-'}</td><td class="num">${r.isDelayed ? '<span class="pill late">Delay</span>' : '<span class="pill ok">On-Time</span>'}</td><td class="col-name">${esc(r.reason||'-')}</td></tr>`).join('');
+  return rows.slice(0, MAX_DD_ROWS).map((r, i) => `
+    <tr>
+      <td class="num">${i+1}</td><td>${esc(r.tripId||'-')}</td><td><b>${esc(r.vehicle)}</b></td>
+      <td class="col-name">${esc(r.client)}</td><td class="col-name">${esc(r.branch)}</td>
+      <td class="col-name">${esc(r.foreman)}</td><td class="col-name">${esc(r.route)}</td>
+      <td class="col-name">${esc(r.finalTouching||'-')}</td>
+      <td class="num">${r.isDelayed ? `<span class="pill late">${esc(r.lateHrs||'Delayed')}</span>` : '-'}</td>
+      <td class="num">${r.isDelayed ? `<span class="pill amber">${esc(r.delayBand)}</span>` : '-'}</td>
+      <td class="num">${r.isDelayed ? '<span class="pill late">Delay</span>' : '<span class="pill ok">On-Time</span>'}</td>
+      <td class="col-name">${esc(r.reason||'-')}</td>
+    </tr>
+  `).join('');
 }
 
 function updateDrawer(rows){
   document.querySelectorAll('.status-box').forEach(btn => {
     const on = activeDrawer && activeDrawer.type === btn.dataset.box;
     btn.classList.toggle('open', Boolean(on));
-    const txt = btn.querySelector('.s-toggle-txt'); if(txt) txt.textContent = on ? 'Hide' : 'View';
+    const txt = btn.querySelector('.s-toggle-txt');
+    if(txt) txt.textContent = on ? 'Hide' : 'View';
   });
-  document.querySelectorAll('.band-btn').forEach(btn => btn.classList.toggle('open', Boolean(activeDrawer && activeDrawer.type === 'band' && activeDrawer.band === btn.dataset.band)));
+  document.querySelectorAll('.band-btn').forEach(btn => {
+    const on = activeDrawer && activeDrawer.type === 'band' && activeDrawer.band === btn.dataset.band;
+    btn.classList.toggle('open', Boolean(on));
+  });
+
   const drawer = $('statusDrawer');
   if(!activeDrawer){ drawer.classList.add('hidden'); return; }
-  let items = [], title = '';
-  if(activeDrawer.type === 'closed'){ items = rows; title = `Trip Closed Details (${items.length})`; currentDrawerFile = 'Trip_Closed_Details'; }
-  else if(activeDrawer.type === 'delay'){ items = rows.filter(r => r.isDelayed); title = `Delay Trips Details (${items.length})`; currentDrawerFile = 'Delay_Trips_Details'; }
-  else if(activeDrawer.type === 'band'){ items = rows.filter(r => r.isDelayed && r.delayBand === activeDrawer.band); title = `Delay Band: ${activeDrawer.band} (${items.length} trips)`; currentDrawerFile = `Delay_${activeDrawer.band.replace(/[^a-zA-Z0-9]+/g,'_')}`; }
-  currentDrawerRows = items; $('drawerTitle').textContent = title;
-  $('drawerBody').innerHTML = items.length ? items.slice(0, MAX_DD_ROWS).map((r, i) => `<tr><td class="num">${i+1}</td><td>${esc(r.tripId||'-')}</td><td><b>${esc(r.vehicle)}</b></td><td class="col-name">${esc(r.client)}</td><td class="col-name">${esc(r.branch)}</td><td class="col-name">${esc(r.foreman)}</td><td class="col-name">${esc(r.route)}</td><td class="col-name">${esc(r.finalTouching||'-')}</td><td class="num">${r.isDelayed ? `<span class="pill late">${esc(r.lateHrs||'Delayed')}</span>` : '<span class="pill ok">On-Time</span>'}</td><td class="num">${r.isDelayed ? `<span class="pill amber">${esc(r.delayBand)}</span>` : '-'}</td><td class="col-name">${esc(r.reason||'-')}</td></tr>`).join('') : `<tr><td colspan="11" class="empty-cell">No trips found in this selection</td></tr>`;
-  $('drawerNote').textContent = items.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${items.length} trips` : '';
-  drawer.classList.remove('hidden'); applyBoxSearchInput($('srch-drawer'));
-}
 
-function renderRoutePerformance(rows, noMatchMsg){
-  populateSelect('routeClientFilter', [...new Set(rows.map(r => r.client || 'Unknown'))].sort(), routeClientFilter, 'All Clients');
-  populateSelect('routeBranchFilter', [...new Set(rows.map(r => r.branch || 'Unknown'))].sort(), routeBranchFilter, 'All Branches');
-  const filtered = rows.filter(r => (!routeClientFilter || (r.client||'Unknown') === routeClientFilter) && (!routeBranchFilter || (r.branch||'Unknown') === routeBranchFilter));
-  lastRouteBaseRows = filtered;
-  const map = {};
-  filtered.forEach(r => {
-    const route = r.route || 'Unknown', client = r.client || 'Unknown', branch = r.branch || 'Unassigned', k = `${route}|||${client}`;
-    if(!map[k]) map[k] = { key: k, route, client, branches: new Set(), total: 0, onTime: 0, delayed: 0 };
-    map[k].total++; if(r.isDelayed) map[k].delayed++; else map[k].onTime++; map[k].branches.add(branch);
-  });
-  const list = Object.values(map).map(x => ({
-    ...x, branchText: [...x.branches].filter(b => b !== 'Unassigned' && b !== 'Unknown').join(', ') || [...x.branches].join(', ') || 'Unassigned',
-    perf: pct(x.onTime, x.total), delayPct: pct(x.delayed, x.total)
-  })).sort((a, b) => b.total - a.total || b.delayed - a.delayed);
-  $('routeCount').textContent = `(${list.length} route-client rows${(routeClientFilter || routeBranchFilter) ? ' · filtered' : ''})`;
-  $('routesTable').innerHTML = list.map(x => `<tr data-rtkey="${esc(x.key)}"><td class="col-name"><b>${esc(x.route)}</b></td><td class="col-name">${esc(x.client)}</td><td class="col-name">${esc(x.branchText)}</td><td class="num c-blue">${x.total}</td><td class="num c-ok">${x.onTime}</td><td class="num c-ok">${x.perf}%</td><td class="num c-late">${x.delayed}</td><td class="num c-late">${x.delayPct}%</td><td class="num">${renderPerfCell(x.perf)}</td></tr>`).join('') || `<tr><td colspan="9" class="empty-cell">${noMatchMsg}</td></tr>`;
-  applyBoxSearchInput($('srch-routes'));
-}
+  let items = [];
+  let title = '';
+  if(activeDrawer.type === 'closed'){
+    items = rows;
+    title = `Trip Closed Details (${items.length})`;
+    currentDrawerFile = 'Trip_Closed_Details';
+  } else if(activeDrawer.type === 'delay'){
+    items = rows.filter(r => r.isDelayed);
+    title = `Delay Trips Details (${items.length})`;
+    currentDrawerFile = 'Delay_Trips_Details';
+  } else if(activeDrawer.type === 'band'){
+    items = rows.filter(r => r.isDelayed && r.delayBand === activeDrawer.band);
+    title = `Delay Band: ${activeDrawer.band} (${items.length} trips)`;
+    currentDrawerFile = `Delay_${activeDrawer.band.replace(/[^a-zA-Z0-9]+/g,'_')}`;
+  }
 
-$('routeClientFilter').addEventListener('change', e => { routeClientFilter = e.target.value; renderRoutePerformance(allRows, 'No data uploaded'); });
-$('routeBranchFilter').addEventListener('change', e => { routeBranchFilter = e.target.value; renderRoutePerformance(allRows, 'No data uploaded'); });
-$('routeFilterReset').addEventListener('click', () => { routeClientFilter = ''; routeBranchFilter = ''; $('srch-routes').value = ''; renderRoutePerformance(allRows, 'No data uploaded'); });
+  currentDrawerRows = items;
+  $('drawerTitle').textContent = title;
+  if(!items.length){
+    $('drawerBody').innerHTML = `<tr><td colspan="11" class="empty-cell">No trips found in this selection</td></tr>`;
+    $('drawerNote').textContent = '';
+  } else {
+    $('drawerBody').innerHTML = items.slice(0, MAX_DD_ROWS).map((r, i) => `
+      <tr>
+        <td class="num">${i+1}</td><td>${esc(r.tripId || '-')}</td><td><b>${esc(r.vehicle)}</b></td>
+        <td class="col-name">${esc(r.client)}</td><td class="col-name">${esc(r.branch)}</td>
+        <td class="col-name">${esc(r.foreman)}</td><td class="col-name">${esc(r.route)}</td>
+        <td class="col-name">${esc(r.finalTouching || '-')}</td>
+        <td class="num">${r.isDelayed ? `<span class="pill late">${esc(r.lateHrs || 'Delayed')}</span>` : '<span class="pill ok">On-Time</span>'}</td>
+        <td class="num">${r.isDelayed ? `<span class="pill amber">${esc(r.delayBand)}</span>` : '-'}</td>
+        <td class="col-name">${esc(r.reason || '-')}</td>
+      </tr>
+    `).join('');
+    $('drawerNote').textContent = items.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${items.length} trips` : '';
+  }
+  drawer.classList.remove('hidden');
+  applyBoxSearchInput($('srch-drawer'));
+}
 
 function renderArrivalReport(baseRows, noMatchMsg){
-  const dateFiltered = baseRows.filter(r => { const d = getRowArrivalDate(r); return (!arrFromDate || (d && d >= arrFromDate)) && (!arrToDate || (d && d <= arrToDate)); });
+  const dateFiltered = baseRows.filter(r => {
+    const d = getRowArrivalDate(r);
+    if(arrFromDate && (!d || d < arrFromDate)) return false;
+    if(arrToDate && (!d || d > arrToDate)) return false;
+    return true;
+  });
+
   const map = {};
   dateFiltered.forEach(r => {
     const d = getRowArrivalDate(r) || 'Unknown';
     if(!map[d]) map[d] = { iso: d, name: isoToDisplay(d), total: 0, onTime: 0, delayed: 0 };
-    map[d].total++; if(r.isDelayed) map[d].delayed++; else map[d].onTime++;
+    map[d].total++;
+    if(r.isDelayed) map[d].delayed++;
+    else map[d].onTime++;
   });
-  const dateStats = Object.values(map).map(x => ({ ...x, perf: pct(x.onTime, x.total), delayPct: pct(x.delayed, x.total) })).sort((a, b) => b.iso.localeCompare(a.iso));
-  const rawRows = arrSelectedDate ? dateFiltered.filter(r => (getRowArrivalDate(r) || 'Unknown') === arrSelectedDate) : dateFiltered;
+  const dateStats = Object.values(map)
+    .map(x => ({ ...x, perf: pct(x.onTime, x.total), delayPct: pct(x.delayed, x.total) }))
+    .sort((a, b) => b.iso.localeCompare(a.iso));
+
+  const rawRows = arrSelectedDate
+    ? dateFiltered.filter(r => (getRowArrivalDate(r) || 'Unknown') === arrSelectedDate)
+    : dateFiltered;
   lastArrivalRows = rawRows;
-  $('arrivalFilterInfo').textContent = arrSelectedDate ? `${dateStats.length} dates · Selected: ${isoToDisplay(arrSelectedDate)} (${rawRows.length} trips)` : `${dateStats.length} dates · ${dateFiltered.length} trips`;
-  $('arrivalSummaryTable').innerHTML = dateStats.map(x => `<tr class="row-clickable${arrSelectedDate === x.iso ? ' row-selected' : ''}" data-arrdate="${esc(x.iso)}"><td class="col-name"><b>${esc(x.name)}</b></td><td class="num c-blue">${x.total}</td><td class="num c-ok">${x.onTime}</td><td class="num c-ok">${x.perf}%</td><td class="num c-late">${x.delayed}</td><td class="num c-late">${x.delayPct}%</td><td class="num">${renderPerfCell(x.perf)}</td></tr>`).join('') || `<tr><td colspan="7" class="empty-cell">${noMatchMsg}</td></tr>`;
+
+  $('arrivalFilterInfo').textContent = arrSelectedDate
+    ? `${dateStats.length} dates · Selected: ${isoToDisplay(arrSelectedDate)} (${rawRows.length} trips)`
+    : `${dateStats.length} dates · ${dateFiltered.length} trips`;
+
+  $('arrivalSummaryTable').innerHTML = dateStats.map(x => `
+    <tr class="row-clickable${arrSelectedDate === x.iso ? ' row-selected' : ''}" data-arrdate="${esc(x.iso)}" title="Click to filter raw data for ${esc(x.name)}">
+      <td class="col-name"><b>${esc(x.name)}</b></td>
+      <td class="num c-blue">${x.total}</td>
+      <td class="num c-ok">${x.onTime}</td>
+      <td class="num c-ok">${x.perf}%</td>
+      <td class="num c-late">${x.delayed}</td>
+      <td class="num c-late">${x.delayPct}%</td>
+      <td class="num">${renderPerfCell(x.perf)}</td>
+    </tr>
+  `).join('') || `<tr><td colspan="7" class="empty-cell">${noMatchMsg}</td></tr>`;
+
   $('arrivalRawCount').textContent = `(${rawRows.length} trips)`;
-  $('arrivalRawTable').innerHTML = rawRows.slice(0, MAX_DD_ROWS).map((r, i) => `<tr><td class="num">${i+1}</td><td>${esc(r.tripId||'-')}</td><td><b>${esc(r.vehicle)}</b></td><td class="col-name">${esc(r.client)}</td><td class="col-name">${esc(r.branch)}</td><td class="col-name">${esc(r.foreman)}</td><td class="col-name">${esc(r.route)}</td><td class="col-name">${esc(r.finalTouching||'-')}</td><td class="num">${esc(isoToDisplay(getRowArrivalDate(r)))}</td><td class="num">${r.isDelayed ? `<span class="pill late">${esc(r.lateHrs||'Delayed')}</span>` : '-'}</td><td class="num">${r.isDelayed ? `<span class="pill amber">${esc(r.delayBand)}</span>` : '-'}</td><td class="num">${r.isDelayed ? '<span class="pill late">Delay</span>' : '<span class="pill ok">On-Time</span>'}</td><td class="col-name">${esc(r.reason||'-')}</td></tr>`).join('') || `<tr><td colspan="13" class="empty-cell">${noMatchMsg}</td></tr>`;
+  $('arrivalRawTable').innerHTML = rawRows.slice(0, MAX_DD_ROWS).map((r, i) => `
+    <tr>
+      <td class="num">${i+1}</td><td>${esc(r.tripId||'-')}</td><td><b>${esc(r.vehicle)}</b></td>
+      <td class="col-name">${esc(r.client)}</td><td class="col-name">${esc(r.branch)}</td>
+      <td class="col-name">${esc(r.foreman)}</td><td class="col-name">${esc(r.route)}</td>
+      <td class="col-name">${esc(r.finalTouching||'-')}</td>
+      <td class="num">${esc(isoToDisplay(getRowArrivalDate(r)))}</td>
+      <td class="num">${r.isDelayed ? `<span class="pill late">${esc(r.lateHrs||'Delayed')}</span>` : '-'}</td>
+      <td class="num">${r.isDelayed ? `<span class="pill amber">${esc(r.delayBand)}</span>` : '-'}</td>
+      <td class="num">${r.isDelayed ? '<span class="pill late">Delay</span>' : '<span class="pill ok">On-Time</span>'}</td>
+      <td class="col-name">${esc(r.reason||'-')}</td>
+    </tr>
+  `).join('') || `<tr><td colspan="13" class="empty-cell">${noMatchMsg}</td></tr>`;
   $('arrivalRawNote').textContent = rawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${rawRows.length} trips` : '';
 }
 
 function buildGroupRemovalStats(rows, key){
-  const gv = {};
-  rows.forEach(r => { const g = r[key]||'Unknown', v = r.vehicle||'Unassigned'; if(!gv[g]) gv[g] = {}; if(gv[g][v]===undefined) gv[g][v]=0; if(r.isDelayed) gv[g][v]++; });
-  return Object.entries(gv).map(([name, vm]) => {
-    const c = Object.values(vm), tot = c.length, rem = c.filter(x=>x>=3).length, warn = c.filter(x=>x===2).length, watch = c.filter(x=>x===1).length, good = c.filter(x=>x===0).length;
-    return { name, totalDrv: tot, rem, warn, watch, good, remPct: pct(rem, tot) };
+  const grpVeh = {};
+  rows.forEach(r => {
+    const g = r[key] || 'Unknown';
+    const v = r.vehicle || 'Unassigned';
+    if(!grpVeh[g]) grpVeh[g] = {};
+    if(grpVeh[g][v] === undefined) grpVeh[g][v] = 0;
+    if(r.isDelayed) grpVeh[g][v]++;
+  });
+  return Object.entries(grpVeh).map(([name, vmap]) => {
+    const counts = Object.values(vmap);
+    const totalDrv = counts.length;
+    const rem = counts.filter(c => c >= 3).length;
+    const warn = counts.filter(c => c === 2).length;
+    const watch = counts.filter(c => c === 1).length;
+    const good = counts.filter(c => c === 0).length;
+    return { name, totalDrv, rem, warn, watch, good, remPct: pct(rem, totalDrv) };
   }).sort((a, b) => b.rem - a.rem || b.warn - a.warn || b.totalDrv - a.totalDrv);
 }
 
 function renderRemovalTable(tbodyId, cntId, items, kind, emptyMsg){
   $(cntId).textContent = items.length ? `(${items.length})` : '';
-  $(tbodyId).innerHTML = items.length ? items.map(x => {
-    const sel = selectedActionGroup && selectedActionGroup.kind === kind && selectedActionGroup.value === x.name;
-    return `<tr class="row-clickable${sel ? ' row-selected' : ''}" data-remkind="${kind}" data-remval="${esc(x.name)}"><td class="col-name"><b>${esc(x.name)}</b></td><td class="num c-blue">${x.totalDrv}</td><td class="num">${x.rem ? `<span class="pill late">${x.rem}</span>` : '0'}</td><td class="num">${x.warn ? `<span class="pill amber">${x.warn}</span>` : '0'}</td><td class="num">${x.watch ? `<span class="pill blue">${x.watch}</span>` : '0'}</td><td class="num c-ok">${x.good}</td><td class="num"><span class="pill ${x.rem ? 'late' : 'ok'}">${x.remPct}%</span></td></tr>`;
-  }).join('') : `<tr><td colspan="7" class="empty-cell">${emptyMsg}</td></tr>`;
+  if(!items.length){
+    $(tbodyId).innerHTML = `<tr><td colspan="7" class="empty-cell">${emptyMsg}</td></tr>`;
+    return;
+  }
+  $(tbodyId).innerHTML = items.map(x => {
+    const isSel = selectedActionGroup && selectedActionGroup.kind === kind && selectedActionGroup.value === x.name;
+    return `
+      <tr class="row-clickable${isSel ? ' row-selected' : ''}" data-remkind="${kind}" data-remval="${esc(x.name)}" title="Click to filter raw data below">
+        <td class="col-name"><b>${esc(x.name)}</b></td>
+        <td class="num c-blue">${x.totalDrv}</td>
+        <td class="num">${x.rem > 0 ? `<span class="pill late">${x.rem}</span>` : '0'}</td>
+        <td class="num">${x.warn > 0 ? `<span class="pill amber">${x.warn}</span>` : '0'}</td>
+        <td class="num">${x.watch > 0 ? `<span class="pill blue">${x.watch}</span>` : '0'}</td>
+        <td class="num c-ok">${x.good}</td>
+        <td class="num"><span class="pill ${x.rem > 0 ? 'late' : 'ok'}">${x.remPct}%</span></td>
+      </tr>
+    `;
+  }).join('');
 }
 
 function renderActionPlan(rows, noMatchMsg){
-  populateSelect('actClientFilter', [...new Set(rows.map(r => r.client || 'Unknown'))].sort(), actClientFilter, 'All Clients');
-  populateSelect('actBranchFilter', [...new Set(rows.map(r => r.branch || 'Unknown'))].sort(), actBranchFilter, 'All Branches');
+  const stats = groupStats(rows, 'vehicle')
+    .map(x => {
+      let cat = 'good', badge = 'Good', pillCls = 'ok', rec = 'On-time track — maintain schedule';
+      if(x.delayed >= 3){
+        cat = 'remove'; badge = 'Need to Remove'; pillCls = 'late'; rec = '3+ delays — remove / replace driver';
+      } else if(x.delayed === 2){
+        cat = 'warn'; badge = 'Warning (2 Times)'; pillCls = 'amber'; rec = '2 delays — final warning & GPS tracking';
+      } else if(x.delayed === 1){
+        cat = 'watch'; badge = 'Watch (1 Delay)'; pillCls = 'blue'; rec = '1 delay — counseling & root-cause check';
+      }
+      return { ...x, cat, badge, pillCls, rec };
+    })
+    .sort((a, b) => b.delayed - a.delayed || b.total - a.total);
 
-  const allV = groupStats(rows, 'vehicle');
-  $('actRemoveCnt').textContent = allV.filter(x => x.delayed >= 3).length;
-  $('actWarnCnt').textContent = allV.filter(x => x.delayed === 2).length;
-  $('actWatchCnt').textContent = allV.filter(x => x.delayed === 1).length;
-  $('actGoodCnt').textContent = allV.filter(x => x.delayed === 0).length;
-  document.querySelectorAll('.action-kpi').forEach(btn => btn.classList.toggle('active', selectedActionCat === btn.dataset.act));
+  $('actRemoveCnt').textContent = stats.filter(x => x.cat === 'remove').length;
+  $('actWarnCnt').textContent = stats.filter(x => x.cat === 'warn').length;
+  $('actWatchCnt').textContent = stats.filter(x => x.cat === 'watch').length;
+  $('actGoodCnt').textContent = stats.filter(x => x.cat === 'good').length;
+
+  document.querySelectorAll('.action-kpi').forEach(btn => {
+    btn.classList.toggle('active', selectedActionCat === btn.dataset.act);
+  });
 
   renderRemovalTable('remClientTable', 'remClientCnt', buildGroupRemovalStats(rows, 'client'), 'client', noMatchMsg);
   renderRemovalTable('remBranchTable', 'remBranchCnt', buildGroupRemovalStats(rows, 'branch'), 'branch', noMatchMsg);
   renderRemovalTable('remForemanTable', 'remForemanCnt', buildGroupRemovalStats(rows, 'foreman'), 'foreman', noMatchMsg);
 
-  const summaryBase = rows.filter(r => (!actClientFilter || (r.client||'Unknown') === actClientFilter) && (!actBranchFilter || (r.branch||'Unknown') === actBranchFilter));
-  const vehMeta = {};
-  summaryBase.forEach(r => {
-    const v = r.vehicle || 'Unassigned';
-    if(!vehMeta[v]) vehMeta[v] = { clients: new Set(), branches: new Set() };
-    if(r.client) vehMeta[v].clients.add(r.client);
-    if(r.branch) vehMeta[v].branches.add(r.branch);
-  });
-
-  const stats = groupStats(summaryBase, 'vehicle').map(x => {
-    let cat = 'good', badge = 'Good', pillCls = 'ok', rec = 'On-time track — maintain schedule';
-    if(x.delayed >= 3){ cat = 'remove'; badge = 'Need to Remove'; pillCls = 'late'; rec = '3+ delays — remove / replace driver'; }
-    else if(x.delayed === 2){ cat = 'warn'; badge = 'Warning (2 Times)'; pillCls = 'amber'; rec = '2 delays — final warning & GPS tracking'; }
-    else if(x.delayed === 1){ cat = 'watch'; badge = 'Watch (1 Delay)'; pillCls = 'blue'; rec = '1 delay — counseling & root-cause check'; }
-    const m = vehMeta[x.name] || { clients: new Set(), branches: new Set() };
-    const clientsText = [...m.clients].filter(c => c !== 'Unknown').join(', ') || [...m.clients].join(', ') || 'Unknown';
-    const branchesText = [...m.branches].filter(b => b !== 'Unassigned' && b !== 'Unknown').join(', ') || [...m.branches].join(', ') || 'Unassigned';
-    return { ...x, cat, badge, pillCls, rec, clientsText, branchesText };
-  }).sort((a, b) => b.delayed - a.delayed || b.total - a.total);
-
   const shownStats = selectedActionCat ? stats.filter(x => x.cat === selectedActionCat) : stats;
-  $('actionPlanCount').textContent = `(${shownStats.length} drivers/vehicles${(selectedActionCat || actClientFilter || actBranchFilter) ? ' · filtered' : ''})`;
-  $('actionPlanTable').innerHTML = shownStats.map((x, i) => `
-    <tr class="row-clickable${selectedActionVehicle === x.name ? ' row-selected' : ''}" data-actveh="${esc(x.name)}" title="Click to view raw trip data">
-      <td class="num">${i+1}</td><td class="col-name"><b>${esc(x.name)}</b></td>
-      <td class="col-name">${esc(x.clientsText)}</td><td class="col-name">${esc(x.branchesText)}</td>
-      <td class="num c-blue">${x.total}</td><td class="num c-ok">${x.onTime}</td>
-      <td class="num c-late"><b>${x.delayed}</b></td><td class="num c-late">${x.delayPct}%</td>
-      <td class="num"><span class="pill ${x.pillCls}">${x.badge}</span></td><td class="col-name">${x.rec}</td>
-    </tr>`).join('') || `<tr><td colspan="10" class="empty-cell">${noMatchMsg}</td></tr>`;
+  $('actionPlanCount').textContent = selectedActionCat
+    ? `(${shownStats.length} drivers/vehicles · filtered)`
+    : `(${shownStats.length} drivers/vehicles)`;
 
-  let rawRows = summaryBase; const labels = [];
-  if(actClientFilter) labels.push(actClientFilter);
-  if(actBranchFilter) labels.push(actBranchFilter);
-  if(selectedActionVehicle){ rawRows = summaryBase.filter(r => r.vehicle === selectedActionVehicle); labels.push(selectedActionVehicle); }
-  else if(selectedActionGroup){ rawRows = rows.filter(r => String(r[selectedActionGroup.kind]||'Unknown') === selectedActionGroup.value); labels.length = 0; labels.push(`${selectedActionGroup.kind.toUpperCase()}: ${selectedActionGroup.value}`); }
-  else if(selectedActionCat){ const allowed = new Set(shownStats.map(x => x.name)); rawRows = summaryBase.filter(r => allowed.has(r.vehicle)); labels.push(selectedActionCat.toUpperCase()); }
+  $('actionPlanTable').innerHTML = shownStats.map((x, i) => {
+    const isSel = selectedActionVehicle && selectedActionVehicle === x.name;
+    return `
+      <tr class="row-clickable${isSel ? ' row-selected' : ''}" data-actveh="${esc(x.name)}" title="Click to view raw trip data">
+        <td class="num">${i + 1}</td><td class="col-name"><b>${esc(x.name)}</b></td>
+        <td class="num c-blue">${x.total}</td><td class="num c-ok">${x.onTime}</td>
+        <td class="num c-late"><b>${x.delayed}</b></td><td class="num c-late">${x.delayPct}%</td>
+        <td class="num"><span class="pill ${x.pillCls}">${x.badge}</span></td><td class="col-name">${x.rec}</td>
+      </tr>
+    `;
+  }).join('') || `<tr><td colspan="8" class="empty-cell">${noMatchMsg}</td></tr>`;
+
+  let rawRows = rows;
+  let filterLabel = '';
+  if(selectedActionVehicle){
+    rawRows = rows.filter(r => r.vehicle === selectedActionVehicle);
+    filterLabel = selectedActionVehicle;
+  } else if(selectedActionGroup){
+    rawRows = rows.filter(r => String(r[selectedActionGroup.kind] || 'Unknown') === selectedActionGroup.value);
+    filterLabel = `${selectedActionGroup.kind.toUpperCase()}: ${selectedActionGroup.value}`;
+  } else if(selectedActionCat){
+    const allowed = new Set(shownStats.map(x => x.name));
+    rawRows = rows.filter(r => allowed.has(r.vehicle));
+    filterLabel = selectedActionCat.toUpperCase();
+  }
   lastActionRawRows = rawRows;
-  $('actionRawCount').textContent = labels.length ? `(${rawRows.length} trips · ${labels.join(' / ')})` : `(${rawRows.length} trips)`;
+
+  $('actionRawCount').textContent = filterLabel ? `(${rawRows.length} trips · ${filterLabel})` : `(${rawRows.length} trips)`;
   $('actionRawTable').innerHTML = renderRawTripRows(rawRows, noMatchMsg);
   $('actionRawNote').textContent = rawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${rawRows.length} trips` : '';
-  applyBoxSearchInput($('srch-action-plan')); applyBoxSearchInput($('srch-action-raw'));
 }
 
-$('actClientFilter').addEventListener('change', e => { actClientFilter = e.target.value; selectedActionVehicle = ''; selectedActionGroup = null; renderActionPlan(allRows, 'No data uploaded'); });
-$('actBranchFilter').addEventListener('change', e => { actBranchFilter = e.target.value; selectedActionVehicle = ''; selectedActionGroup = null; renderActionPlan(allRows, 'No data uploaded'); });
-$('actFilterReset').addEventListener('click', () => { actClientFilter = ''; actBranchFilter = ''; selectedActionCat = ''; selectedActionVehicle = ''; selectedActionGroup = null; $('srch-action-plan').value = ''; renderActionPlan(allRows, 'No data uploaded'); });
-document.querySelectorAll('.action-kpi').forEach(btn => btn.addEventListener('click', () => { selectedActionCat = (selectedActionCat === btn.dataset.act) ? '' : btn.dataset.act; selectedActionVehicle = ''; selectedActionGroup = null; renderActionPlan(allRows, 'No data uploaded'); }));
-['remClientTable', 'remBranchTable', 'remForemanTable'].forEach(tid => $(tid).addEventListener('click', e => {
-  const tr = e.target.closest('tr[data-remkind]'); if(!tr) return;
-  const kind = tr.dataset.remkind, value = tr.dataset.remval;
-  selectedActionGroup = (selectedActionGroup && selectedActionGroup.kind === kind && selectedActionGroup.value === value) ? null : { kind, value };
-  selectedActionVehicle = ''; renderActionPlan(allRows, 'No data uploaded'); $('actionRawCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-}));
+document.querySelectorAll('.action-kpi').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const cat = btn.dataset.act || '';
+    selectedActionCat = (selectedActionCat === cat) ? '' : cat;
+    selectedActionVehicle = '';
+    selectedActionGroup = null;
+    renderActionPlan(allRows, 'No data uploaded');
+    applyAllBoxSearches();
+  });
+});
+
+['remClientTable', 'remBranchTable', 'remForemanTable'].forEach(tid => {
+  $(tid).addEventListener('click', e => {
+    const tr = e.target.closest('tr[data-remkind]');
+    if(!tr) return;
+    const kind = tr.dataset.remkind;
+    const value = tr.dataset.remval;
+    if(selectedActionGroup && selectedActionGroup.kind === kind && selectedActionGroup.value === value){
+      selectedActionGroup = null;
+    } else {
+      selectedActionGroup = { kind, value };
+      selectedActionVehicle = '';
+    }
+    renderActionPlan(allRows, 'No data uploaded');
+    applyAllBoxSearches();
+    $('actionRawCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+});
+
 $('actionPlanTable').addEventListener('click', e => {
-  const tr = e.target.closest('tr[data-actveh]'); if(!tr) return;
-  selectedActionVehicle = (selectedActionVehicle === tr.dataset.actveh) ? '' : tr.dataset.actveh; selectedActionGroup = null;
-  renderActionPlan(allRows, 'No data uploaded'); if(selectedActionVehicle) $('actionRawCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  const tr = e.target.closest('tr[data-actveh]');
+  if(!tr) return;
+  const v = tr.dataset.actveh || '';
+  selectedActionVehicle = (selectedActionVehicle === v) ? '' : v;
+  selectedActionGroup = null;
+  renderActionPlan(allRows, 'No data uploaded');
+  applyAllBoxSearches();
+  if(selectedActionVehicle){ $('actionRawCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
 });
 
 function renderAIAnalysis(){
-  const delayRows = allRows.filter(r => r.isDelayed), totalDelay = delayRows.length, map = {};
+  const delayRows = allRows.filter(r => r.isDelayed);
+  const totalDelay = delayRows.length;
+
+  const map = {};
   delayRows.forEach(r => {
     const word = r.aiReason || classifyOneWord(r.reason);
     if(!map[word]) map[word] = { word, count: 0, hrsSum: 0, sample: r.reason || '-' };
-    map[word].count++; map[word].hrsSum += Number(r.lateHrsFloat || 0);
+    map[word].count++;
+    map[word].hrsSum += Number(r.lateHrsFloat || 0);
   });
-  const list = Object.values(map).map(x => ({ ...x, share: pct(x.count, totalDelay), avgHrs: x.count ? Math.round((x.hrsSum / x.count) * 10) / 10 : 0 })).sort((a, b) => b.count - a.count);
-  $('aiSummaryStats').innerHTML = `<span>Analyzed Delays: <b style="color:#dc2626">${totalDelay}</b></span><span>Unique Reasons: <b style="color:#2563eb">${list.length}</b></span><span>Top Reason: <b style="color:#6d28d9">${esc(list.length ? `${list[0].word} (${list[0].count})` : '—')}</b></span>`;
+
+  const list = Object.values(map)
+    .map(x => ({ ...x, share: pct(x.count, totalDelay), avgHrs: x.count ? Math.round((x.hrsSum / x.count) * 10) / 10 : 0 }))
+    .sort((a, b) => b.count - a.count);
+
+  const topReason = list.length ? `${list[0].word} (${list[0].count})` : '—';
+  $('aiSummaryStats').innerHTML = `
+    <span>Analyzed Delays: <b style="color:#dc2626">${totalDelay}</b></span>
+    <span>Unique Reasons: <b style="color:#2563eb">${list.length}</b></span>
+    <span>Top Reason: <b style="color:#6d28d9">${esc(topReason)}</b></span>
+  `;
+
   $('aiReasonCnt').textContent = `(${list.length} reasons)`;
-  $('aiReasonTable').innerHTML = list.map((x, i) => `<tr class="row-clickable${selectedAIReason === x.word ? ' row-selected' : ''}" data-aireason="${esc(x.word)}"><td class="num">${i+1}</td><td class="col-name"><span class="pill purple">${esc(x.word)}</span></td><td class="num c-late"><b>${x.count}</b></td><td class="num">${x.share}%</td><td class="num">${x.avgHrs} hrs</td><td class="col-name">${esc(String(x.sample||'-').slice(0,75))}</td></tr>`).join('') || `<tr><td colspan="6" class="empty-cell">No delayed remarks to analyze</td></tr>`;
-  const rawRows = selectedAIReason ? delayRows.filter(r => (r.aiReason || classifyOneWord(r.reason)) === selectedAIReason) : delayRows;
+  $('aiReasonTable').innerHTML = list.map((x, i) => {
+    const isSel = selectedAIReason === x.word;
+    return `
+      <tr class="row-clickable${isSel ? ' row-selected' : ''}" data-aireason="${esc(x.word)}" title="Click to filter raw remarks for ${esc(x.word)}">
+        <td class="num">${i + 1}</td>
+        <td class="col-name"><span class="pill purple">${esc(x.word)}</span></td>
+        <td class="num c-late"><b>${x.count}</b></td>
+        <td class="num">${x.share}%</td>
+        <td class="num">${x.avgHrs} hrs</td>
+        <td class="col-name">${esc(String(x.sample || '-').slice(0, 75))}</td>
+      </tr>
+    `;
+  }).join('') || `<tr><td colspan="6" class="empty-cell">No delayed remarks to analyze</td></tr>`;
+
+  const rawRows = selectedAIReason
+    ? delayRows.filter(r => (r.aiReason || classifyOneWord(r.reason)) === selectedAIReason)
+    : delayRows;
   lastAIRawRows = rawRows;
+
   $('aiRawCount').textContent = selectedAIReason ? `(${rawRows.length} trips · ${selectedAIReason})` : `(${rawRows.length} delayed trips)`;
-  $('aiRawTable').innerHTML = rawRows.slice(0, MAX_DD_ROWS).map((r, i) => `<tr><td class="num">${i+1}</td><td class="num"><span class="pill purple">${esc(r.aiReason||classifyOneWord(r.reason))}</span></td><td>${esc(r.tripId||'-')}</td><td><b>${esc(r.vehicle)}</b></td><td class="col-name">${esc(r.client)}</td><td class="col-name">${esc(r.branch)}</td><td class="col-name">${esc(r.foreman)}</td><td class="col-name">${esc(r.route)}</td><td class="num"><span class="pill late">${esc(r.lateHrs||'Delayed')}</span></td><td class="num"><span class="pill amber">${esc(r.delayBand)}</span></td><td class="col-name">${esc(r.reason||'-')}</td></tr>`).join('') || `<tr><td colspan="11" class="empty-cell">No matching delayed remarks</td></tr>`;
+  $('aiRawTable').innerHTML = rawRows.slice(0, MAX_DD_ROWS).map((r, i) => `
+    <tr>
+      <td class="num">${i + 1}</td>
+      <td class="num"><span class="pill purple">${esc(r.aiReason || classifyOneWord(r.reason))}</span></td>
+      <td>${esc(r.tripId || '-')}</td><td><b>${esc(r.vehicle)}</b></td>
+      <td class="col-name">${esc(r.client)}</td><td class="col-name">${esc(r.branch)}</td>
+      <td class="col-name">${esc(r.foreman)}</td><td class="col-name">${esc(r.route)}</td>
+      <td class="num"><span class="pill late">${esc(r.lateHrs || 'Delayed')}</span></td>
+      <td class="num"><span class="pill amber">${esc(r.delayBand)}</span></td>
+      <td class="col-name">${esc(r.reason || '-')}</td>
+    </tr>
+  `).join('') || `<tr><td colspan="11" class="empty-cell">No matching delayed remarks</td></tr>`;
   $('aiRawNote').textContent = rawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${rawRows.length} trips` : '';
+
   $('aiChartMeta').textContent = `${list.length} categories`;
   const canvas = $('canvas-ai-reasons');
   if(canvas && typeof Chart !== 'undefined'){
     if(chartInstances['ai-reasons']) chartInstances['ai-reasons'].destroy();
     const topChart = list.slice(0, 12);
     chartInstances['ai-reasons'] = new Chart(canvas, {
-      type: 'bar', data: { labels: topChart.map(x => x.word), datasets: [{ label: 'Delay Trips', data: topChart.map(x => x.count), backgroundColor: '#7c3aed', borderRadius: 6 }] },
-      options: { responsive: true, maintainAspectRatio: false, layout: { padding: { top: 18 } }, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, grace: '15%', ticks: { precision: 0, font: { size: 10 } } }, x: { ticks: { font: { size: 10, weight: 'bold' } } } } },
+      type: 'bar',
+      data: {
+        labels: topChart.map(x => x.word),
+        datasets: [{ label: 'Delay Trips', data: topChart.map(x => x.count), backgroundColor: '#7c3aed', borderRadius: 6 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        layout: { padding: { top: 18 } },
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, grace: '15%', ticks: { precision: 0, font: { size: 10 } } }, x: { ticks: { font: { size: 10, weight: 'bold' } } } }
+      },
       plugins: [valueLabelPlugin]
     });
   }
-  applyBoxSearchInput($('srch-ai-reason')); applyBoxSearchInput($('srch-ai-raw'));
+  applyBoxSearchInput($('srch-ai-reason'));
+  applyBoxSearchInput($('srch-ai-raw'));
 }
+
 $('aiReasonTable').addEventListener('click', e => {
-  const tr = e.target.closest('tr[data-aireason]'); if(!tr) return;
-  selectedAIReason = (selectedAIReason === tr.dataset.aireason) ? '' : tr.dataset.aireason;
-  renderAIAnalysis(); if(selectedAIReason) $('aiRawCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  const tr = e.target.closest('tr[data-aireason]');
+  if(!tr) return;
+  const w = tr.dataset.aireason || '';
+  selectedAIReason = (selectedAIReason === w) ? '' : w;
+  renderAIAnalysis();
+  if(selectedAIReason){ $('aiRawCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
 });
 
 const CHART_DEFS = [
@@ -2279,124 +2873,289 @@ const CHART_DEFS = [
 ];
 
 function initChartsDOM(){
-  const grid = $('chartsGrid'); if(!grid || grid.dataset.ready) return; grid.dataset.ready = '1';
+  const grid = $('chartsGrid');
+  if(!grid || grid.dataset.ready) return;
+  grid.dataset.ready = '1';
   grid.innerHTML = CHART_DEFS.map(def => `
     <div class="card" id="chart-card-${def.id}">
-      <h3 class="section-title"><span>${def.title}</span><span class="title-right"><span class="badge-count" id="chart-cnt-${def.id}"></span><button type="button" class="dl-mini" onclick="downloadChartExcel('${def.id}')">⬇ Excel</button><button type="button" class="wa-mini" onclick="shareChartWhatsApp('${def.id}')" title="Share Screenshot & Raw Data on WhatsApp">${WA_ICON_HTML}</button></span></h3>
-      <div class="box-search-wrap"><svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg><input type="search" class="box-search" id="chart-srch-${def.id}" data-chart-id="${def.id}" placeholder="${def.placeholder}"></div>
+      <h3 class="section-title">
+        <span>${def.title}</span>
+        <span class="title-right">
+          <span class="badge-count" id="chart-cnt-${def.id}"></span>
+          <button type="button" class="dl-mini" onclick="downloadChartExcel('${def.id}')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareChartWhatsApp('${def.id}')" title="Share on WhatsApp">${WA_ICON_HTML}</button>
+        </span>
+      </h3>
+      <div class="box-search-wrap">
+        <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="search" class="box-search" id="chart-srch-${def.id}" data-chart-id="${def.id}" placeholder="${def.placeholder}">
+      </div>
       <div class="chart-canvas-wrap"><canvas id="canvas-${def.id}"></canvas></div>
-      <div class="chart-footer"><span class="badge-count" id="chart-meta-${def.id}"></span><button type="button" class="raw-toggle-btn" id="raw-btn-${def.id}" onclick="toggleChartRaw('${def.id}')">View Raw Data ▼</button></div>
-      <div class="chart-raw-drawer hidden" id="chart-raw-${def.id}"><div class="tablewrap"><table><thead><tr><th class="num">#</th><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th><th class="col-name">Final Touching</th><th class="num">Late Hrs</th><th class="num">Band</th><th class="num">Status</th><th class="col-name">Remarks</th></tr></thead><tbody id="chart-tbody-${def.id}"></tbody></table></div><div class="dd-note" id="chart-note-${def.id}"></div></div>
-    </div>`).join('');
+      <div class="chart-footer">
+        <span class="badge-count" id="chart-meta-${def.id}"></span>
+        <button type="button" class="raw-toggle-btn" id="raw-btn-${def.id}" onclick="toggleChartRaw('${def.id}')">View Raw Data ▼</button>
+      </div>
+      <div class="chart-raw-drawer hidden" id="chart-raw-${def.id}">
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th class="num">#</th><th>Trip ID</th><th>Vehicle No</th><th class="col-name">Client</th><th class="col-name">Branch</th><th class="col-name">Foreman</th><th class="col-name">Route</th><th class="col-name">Final Touching</th><th class="num">Late Hrs</th><th class="num">Band</th><th class="num">Status</th><th class="col-name">Remarks</th></tr></thead>
+            <tbody id="chart-tbody-${def.id}"></tbody>
+          </table>
+        </div>
+        <div class="dd-note" id="chart-note-${def.id}"></div>
+      </div>
+    </div>
+  `).join('');
+
   grid.querySelectorAll('input[data-chart-id]').forEach(inp => {
-    let t = null; inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { chartQueries[inp.dataset.chartId] = inp.value || ''; renderSingleChart(inp.dataset.chartId); }, 90); });
+    let t = null;
+    inp.addEventListener('input', () => {
+      const id = inp.dataset.chartId;
+      clearTimeout(t);
+      t = setTimeout(() => { chartQueries[id] = inp.value || ''; renderSingleChart(id); }, 90);
+    });
   });
 }
 
 function toggleChartRaw(id){
   chartRawOpen[id] = !chartRawOpen[id];
-  $(`chart-raw-${id}`).classList.toggle('hidden', !chartRawOpen[id]);
-  const btn = $(`raw-btn-${id}`); btn.classList.toggle('open', Boolean(chartRawOpen[id])); btn.textContent = chartRawOpen[id] ? 'Hide Raw Data ▲' : 'View Raw Data ▼';
+  const drawer = $(`chart-raw-${id}`);
+  const btn = $(`raw-btn-${id}`);
+  if(drawer) drawer.classList.toggle('hidden', !chartRawOpen[id]);
+  if(btn){
+    btn.classList.toggle('open', Boolean(chartRawOpen[id]));
+    btn.textContent = chartRawOpen[id] ? 'Hide Raw Data ▲' : 'View Raw Data ▼';
+  }
   if(chartRawOpen[id]) renderChartRawRows(id);
 }
+
 function renderChartRawRows(id){
-  const rows = (chartDataCache[id] || {}).rawRows || [];
-  $(`chart-tbody-${id}`).innerHTML = renderRawTripRows(rows, 'No matching trips');
-  $(`chart-note-${id}`).textContent = rows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${rows.length} trips` : '';
+  const cache = chartDataCache[id] || { rawRows: [] };
+  const rows = cache.rawRows || [];
+  const tbody = $(`chart-tbody-${id}`);
+  const note = $(`chart-note-${id}`);
+  if(!tbody) return;
+  tbody.innerHTML = renderRawTripRows(rows, 'No matching trips');
+  if(note) note.textContent = rows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${rows.length} trips` : '';
 }
-function downloadChartExcel(id){ const c = chartDataCache[id]; if(c) exportTwoSheetExcel(c.summaryAOA, rawRowsToAOA(c.rawRows), `Chart_${id}`); }
+
+function downloadChartExcel(id){
+  const cache = chartDataCache[id];
+  if(!cache) return;
+  exportTwoSheetExcel(cache.summaryAOA, rawRowsToAOA(cache.rawRows), `Chart_${id}`);
+}
 
 function renderSingleChart(id){
-  const def = CHART_DEFS.find(d => d.id === id); if(!def) return;
-  const q = chartQueries[id] || '', filtered = q.trim() ? allRows.filter(r => rowMatchesQuery(r, q)) : allRows;
+  const def = CHART_DEFS.find(d => d.id === id);
+  if(!def) return;
+  const q = chartQueries[id] || '';
+  const filtered = q.trim() ? allRows.filter(r => rowMatchesQuery(r, q)) : allRows;
+
   let labels = [], onTimeData = [], delayData = [], summaryAOA = [], rawRows = filtered, metaText = '';
 
   if(def.type === 'doughnut'){
-    const delayed = filtered.filter(r => r.isDelayed).length, onTime = filtered.length - delayed;
-    labels = ['On-Time', 'Delay']; onTimeData = [onTime, delayed];
+    const delayed = filtered.filter(r => r.isDelayed).length;
+    const onTime = filtered.length - delayed;
+    labels = ['On-Time', 'Delay'];
+    onTimeData = [onTime, delayed];
     summaryAOA = [['Metric','Trips','Percentage'],['On-Time', onTime, `${pct(onTime, filtered.length)}%`],['Delay', delayed, `${pct(delayed, filtered.length)}%`]];
-    metaText = `Total: ${filtered.length} | Perf: ${pct(onTime, filtered.length)}%`; $(`chart-cnt-${id}`).textContent = `${filtered.length} trips`;
+    metaText = `Total: ${filtered.length} | Perf: ${pct(onTime, filtered.length)}%`;
+    $(`chart-cnt-${id}`).textContent = `${filtered.length} trips`;
   } else if(def.type === 'band'){
-    const dRows = filtered.filter(r => r.isDelayed); rawRows = dRows; labels = BAND_ORDER;
+    const dRows = filtered.filter(r => r.isDelayed);
+    rawRows = dRows;
+    labels = BAND_ORDER;
     delayData = BAND_ORDER.map(b => dRows.filter(r => r.delayBand === b).length);
     summaryAOA = [['Delay Band','Trips','% of Delay'], ...BAND_ORDER.map((b, i) => [b, delayData[i], `${pct(delayData[i], dRows.length)}%`])];
-    metaText = `Delay Trips: ${dRows.length}`; $(`chart-cnt-${id}`).textContent = `${dRows.length} delays`;
+    metaText = `Delay Trips: ${dRows.length}`;
+    $(`chart-cnt-${id}`).textContent = `${dRows.length} delays`;
   } else if(def.type === 'arrival'){
-    const map = {}; filtered.forEach(r => { const d = getRowArrivalDate(r)||'Unknown'; if(!map[d]) map[d]={iso:d,name:isoToDisplay(d),onTime:0,delayed:0,total:0}; map[d].total++; if(r.isDelayed) map[d].delayed++; else map[d].onTime++; });
+    const map = {};
+    filtered.forEach(r => {
+      const d = getRowArrivalDate(r) || 'Unknown';
+      if(!map[d]) map[d] = { iso: d, name: isoToDisplay(d), onTime: 0, delayed: 0, total: 0 };
+      map[d].total++;
+      if(r.isDelayed) map[d].delayed++;
+      else map[d].onTime++;
+    });
     const list = Object.values(map).sort((a, b) => a.iso.localeCompare(b.iso)).slice(-20);
-    labels = list.map(x => x.name); onTimeData = list.map(x => x.onTime); delayData = list.map(x => x.delayed);
+    labels = list.map(x => x.name);
+    onTimeData = list.map(x => x.onTime);
+    delayData = list.map(x => x.delayed);
     summaryAOA = [['Arrival Date','Total','On-Time','Delay','Perf %'], ...list.map(x => [x.name, x.total, x.onTime, x.delayed, `${pct(x.onTime, x.total)}%`])];
-    metaText = `${list.length} dates shown`; $(`chart-cnt-${id}`).textContent = `${filtered.length} trips`;
+    metaText = `${list.length} dates shown`;
+    $(`chart-cnt-${id}`).textContent = `${filtered.length} trips`;
   } else {
     let list = groupStats(filtered, def.key);
-    if(def.topDelay){ list = list.filter(x => x.delayed > 0).sort((a, b) => b.delayed - a.delayed || b.delayPct - a.delayPct).slice(0, def.topDelay); const ns = new Set(list.map(x => x.name)); rawRows = filtered.filter(r => ns.has(r[def.key])); }
-    else { list = list.sort((a, b) => b.total - a.total).slice(0, 12); }
-    labels = list.map(x => x.name.length > 18 ? x.name.slice(0, 16) + '..' : x.name); onTimeData = list.map(x => x.onTime); delayData = list.map(x => x.delayed);
+    if(def.topDelay){
+      list = list.filter(x => x.delayed > 0).sort((a, b) => b.delayed - a.delayed || b.delayPct - a.delayPct).slice(0, def.topDelay);
+      const nameSet = new Set(list.map(x => x.name));
+      rawRows = filtered.filter(r => nameSet.has(r[def.key]));
+    } else {
+      list = list.sort((a, b) => b.total - a.total).slice(0, 12);
+    }
+    labels = list.map(x => x.name.length > 18 ? x.name.slice(0, 16) + '..' : x.name);
+    onTimeData = list.map(x => x.onTime);
+    delayData = list.map(x => x.delayed);
     summaryAOA = [['Name','Total','On-Time','Delay','Delay %','Perf %'], ...list.map(x => [x.name, x.total, x.onTime, x.delayed, `${x.delayPct}%`, `${x.perf}%`])];
-    metaText = `${list.length} items shown`; $(`chart-cnt-${id}`).textContent = `${rawRows.length} trips`;
+    metaText = `${list.length} items shown`;
+    $(`chart-cnt-${id}`).textContent = `${rawRows.length} trips`;
   }
 
-  chartDataCache[id] = { summaryAOA, rawRows }; $(`chart-meta-${id}`).textContent = metaText;
+  chartDataCache[id] = { summaryAOA, rawRows };
+  $(`chart-meta-${id}`).textContent = metaText;
   if(chartRawOpen[id]) renderChartRawRows(id);
-  const canvas = $(`canvas-${id}`); if(!canvas || typeof Chart === 'undefined') return;
+
+  const canvas = $(`canvas-${id}`);
+  if(!canvas || typeof Chart === 'undefined') return;
   if(chartInstances[id]) chartInstances[id].destroy();
 
   if(def.type === 'doughnut'){
-    chartInstances[id] = new Chart(canvas, { type: 'doughnut', data: { labels, datasets: [{ data: onTimeData, backgroundColor: ['#159a68', '#dc2626'], borderWidth: 2, borderColor: '#fff' }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { font: { size: 11, weight: 'bold' } } } } }, plugins: [valueLabelPlugin] });
+    chartInstances[id] = new Chart(canvas, {
+      type: 'doughnut',
+      data: { labels, datasets: [{ data: onTimeData, backgroundColor: ['#159a68', '#dc2626'], borderWidth: 2, borderColor: '#fff' }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { font: { size: 11, weight: 'bold' } } } } },
+      plugins: [valueLabelPlugin]
+    });
   } else if(def.type === 'band'){
-    chartInstances[id] = new Chart(canvas, { type: 'bar', data: { labels, datasets: [{ label: 'Delayed Trips', data: delayData, backgroundColor: ['#f59e0b','#f97316','#ef4444','#dc2626','#991b1b'], borderRadius: 6 }] }, options: { responsive: true, maintainAspectRatio: false, layout: { padding: { top: 18 } }, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, grace: '15%', ticks: { precision: 0, font: { size: 10 } } }, x: { ticks: { font: { size: 10 } } } } }, plugins: [valueLabelPlugin] });
+    chartInstances[id] = new Chart(canvas, {
+      type: 'bar',
+      data: { labels, datasets: [{ label: 'Delayed Trips', data: delayData, backgroundColor: ['#f59e0b','#f97316','#ef4444','#dc2626','#991b1b'], borderRadius: 6 }] },
+      options: {
+        responsive: true, maintainAspectRatio: false, layout: { padding: { top: 18 } }, plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, grace: '15%', ticks: { precision: 0, font: { size: 10 } } }, x: { ticks: { font: { size: 10 } } } }
+      },
+      plugins: [valueLabelPlugin]
+    });
   } else {
-    chartInstances[id] = new Chart(canvas, { type: 'bar', data: { labels, datasets: [{ label: 'On-Time', data: onTimeData, backgroundColor: '#159a68', borderRadius: 5 }, { label: 'Delay', data: delayData, backgroundColor: '#dc2626', borderRadius: 5 }] }, options: { responsive: true, maintainAspectRatio: false, layout: { padding: { top: 16 } }, plugins: { legend: { position: 'top', labels: { font: { size: 10.5, weight: 'bold' } } } }, scales: { x: { stacked: false, ticks: { font: { size: 9.5 } } }, y: { beginAtZero: true, grace: '15%', ticks: { precision: 0, font: { size: 10 } } } } }, plugins: [valueLabelPlugin] });
+    chartInstances[id] = new Chart(canvas, {
+      type: 'bar',
+      data: { labels, datasets: [{ label: 'On-Time', data: onTimeData, backgroundColor: '#159a68', borderRadius: 5 }, { label: 'Delay', data: delayData, backgroundColor: '#dc2626', borderRadius: 5 }] },
+      options: {
+        responsive: true, maintainAspectRatio: false, layout: { padding: { top: 16 } },
+        plugins: { legend: { position: 'top', labels: { font: { size: 10.5, weight: 'bold' } } } },
+        scales: { x: { stacked: false, ticks: { font: { size: 9.5 } } }, y: { beginAtZero: true, grace: '15%', ticks: { precision: 0, font: { size: 10 } } } }
+      },
+      plugins: [valueLabelPlugin]
+    });
   }
 }
 
-function renderAllCharts(){ initChartsDOM(); CHART_DEFS.forEach(def => renderSingleChart(def.id)); }
+function renderAllCharts(){
+  initChartsDOM();
+  CHART_DEFS.forEach(def => renderSingleChart(def.id));
+}
 
-document.querySelectorAll('.status-box').forEach(btn => btn.addEventListener('click', () => { activeDrawer = (activeDrawer && activeDrawer.type === btn.dataset.box) ? null : { type: btn.dataset.box }; updateDrawer(allRows); }));
-document.querySelectorAll('.band-btn').forEach(btn => btn.addEventListener('click', () => { activeDrawer = (activeDrawer && activeDrawer.type === 'band' && activeDrawer.band === btn.dataset.band) ? null : { type: 'band', band: btn.dataset.band }; updateDrawer(allRows); }));
+document.querySelectorAll('.status-box').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const t = btn.dataset.box;
+    activeDrawer = (activeDrawer && activeDrawer.type === t) ? null : { type: t };
+    updateDrawer(allRows);
+  });
+});
+
+document.querySelectorAll('.band-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const b = btn.dataset.band;
+    activeDrawer = (activeDrawer && activeDrawer.type === 'band' && activeDrawer.band === b) ? null : { type: 'band', band: b };
+    updateDrawer(allRows);
+  });
+});
+
 $('drawerCloseBtn').addEventListener('click', () => { activeDrawer = null; updateDrawer(allRows); });
 
 function render(){
-  const statusEl = $('uploadStatus'); statusEl.textContent = STATUS_TEXT; statusEl.className = STATUS_IS_ERR ? 'status-msg err' : 'status-msg';
-  const noMatchMsg = 'No data uploaded', rows = allRows, total = rows.length, delayTrips = rows.filter(r => r.isDelayed), delayed = delayTrips.length, onTime = total - delayed;
-  const overallPerf = pct(onTime, total), overallDelayPct = pct(delayed, total);
+  const statusEl = $('uploadStatus');
+  statusEl.textContent = STATUS_TEXT;
+  statusEl.className = STATUS_IS_ERR ? 'status-msg err' : 'status-msg';
 
-  $('closedCount').textContent = total; $('closedPctPill').textContent = total ? `${overallPerf}% OK` : '0%'; $('closedFoot').textContent = `On-Time: ${onTime} · Delay: ${delayed}`;
-  $('delayClosedCount').textContent = delayed; $('delayClosedPctPill').textContent = `${overallDelayPct}%`; $('delayClosedSub').textContent = total ? `of ${total}` : 'of closed';
-  [['0-1 hrs','b-0-1','bp-0-1'],['1-2 hrs','b-1-2','bp-1-2'],['2-5 hrs','b-2-5','bp-2-5'],['5-10 hrs','b-5-10','bp-5-10'],['10 Above','b-10p','bp-10p']].forEach(([b,id1,id2]) => {
-    const c = delayTrips.filter(r => r.delayBand === b).length; $(id1).textContent = c; $(id2).textContent = `${pct(c, delayed)}%`;
-  });
+  const noMatchMsg = 'No data uploaded';
+  const rows = allRows;
+  const total = rows.length;
+  const delayTrips = rows.filter(r => r.isDelayed);
+  const delayed = delayTrips.length;
+  const onTime = total - delayed;
+  const overallPerf = pct(onTime, total);
+  const overallDelayPct = pct(delayed, total);
+
+  $('closedCount').textContent = total;
+  $('closedPctPill').textContent = total ? `${overallPerf}% OK` : '0%';
+  $('closedFoot').textContent = `On-Time: ${onTime} · Delay: ${delayed}`;
+
+  $('delayClosedCount').textContent = delayed;
+  $('delayClosedPctPill').textContent = `${overallDelayPct}%`;
+  $('delayClosedSub').textContent = total ? `of ${total}` : 'of closed';
+
+  const b01 = delayTrips.filter(r => r.delayBand === '0-1 hrs').length;
+  const b12 = delayTrips.filter(r => r.delayBand === '1-2 hrs').length;
+  const b25 = delayTrips.filter(r => r.delayBand === '2-5 hrs').length;
+  const b510 = delayTrips.filter(r => r.delayBand === '5-10 hrs').length;
+  const b10p = delayTrips.filter(r => r.delayBand === '10 Above').length;
+
+  $('b-0-1').textContent = b01; $('bp-0-1').textContent = `${pct(b01, delayed)}%`;
+  $('b-1-2').textContent = b12; $('bp-1-2').textContent = `${pct(b12, delayed)}%`;
+  $('b-2-5').textContent = b25; $('bp-2-5').textContent = `${pct(b25, delayed)}%`;
+  $('b-5-10').textContent = b510; $('bp-5-10').textContent = `${pct(b510, delayed)}%`;
+  $('b-10p').textContent = b10p; $('bp-10p').textContent = `${pct(b10p, delayed)}%`;
+
   updateDrawer(rows);
 
-  $('overallTable').innerHTML = total ? `<tr><td class="num c-blue" style="font-size:13px">${total}</td><td class="num c-ok" style="font-size:13px">${onTime}</td><td class="num c-ok">${overallPerf}%</td><td class="num c-late" style="font-size:13px">${delayed}</td><td class="num c-late">${overallDelayPct}%</td><td class="num">${renderPerfCell(overallPerf)}</td></tr>` : `<tr><td colspan="6" class="empty-cell">${noMatchMsg}</td></tr>`;
+  $('overallTable').innerHTML = total ? `
+    <tr>
+      <td class="num c-blue" style="font-size:13px">${total}</td>
+      <td class="num c-ok" style="font-size:13px">${onTime}</td>
+      <td class="num c-ok">${overallPerf}%</td>
+      <td class="num c-late" style="font-size:13px">${delayed}</td>
+      <td class="num c-late">${overallDelayPct}%</td>
+      <td class="num">${renderPerfCell(overallPerf)}</td>
+    </tr>
+  ` : `<tr><td colspan="6" class="empty-cell">${noMatchMsg}</td></tr>`;
 
   const clients = groupStats(rows, 'client').sort((a,b) => b.total - a.total);
   const branches = groupStats(rows, 'branch').sort((a,b) => b.total - a.total);
   const foremen = groupStats(rows, 'foreman').sort((a,b) => b.total - a.total);
-  const vehicles = groupStats(rows, 'vehicle'), routes = groupStats(rows, 'route');
+  const vehicles = groupStats(rows, 'vehicle');
+  const routes = groupStats(rows, 'route');
 
-  $('dashClientCount').textContent = clients.length ? `${clients.length}` : ''; $('dashClientTable').innerHTML = renderPerfRows(clients, noMatchMsg);
-  $('dashBranchCount').textContent = branches.length ? `Controlling Staff · ${branches.length}` : ''; $('dashBranchTable').innerHTML = renderPerfRows(branches, noMatchMsg);
-  $('dashForemanCount').textContent = foremen.length ? `${foremen.length}` : ''; $('dashForemanTable').innerHTML = renderPerfRows(foremen, noMatchMsg);
+  $('dashClientCount').textContent = clients.length ? `${clients.length}` : '';
+  $('dashClientTable').innerHTML = renderPerfRows(clients, noMatchMsg);
 
-  const top5V = vehicles.filter(v => v.delayed > 0).sort((a,b) => b.delayed - a.delayed || b.delayPct - a.delayPct).slice(0, 5);
-  lastTop5VehicleNames = top5V.map(v => v.name);
-  $('topVehicleTable').innerHTML = top5V.map((v, i) => `<tr><td class="num">${i+1}</td><td class="col-name"><b>${esc(v.name)}</b></td><td class="num c-blue">${v.total}</td><td class="num c-ok">${v.onTime}</td><td class="num c-late">${v.delayed}</td><td class="num c-late">${v.delayPct}%</td><td class="num">${renderPerfCell(v.perf)}</td></tr>`).join('') || `<tr><td colspan="7" class="empty-cell">${noMatchMsg}</td></tr>`;
+  $('dashBranchCount').textContent = branches.length ? `Controlling Staff · ${branches.length}` : '';
+  $('dashBranchTable').innerHTML = renderPerfRows(branches, noMatchMsg);
 
-  const top3R = routes.filter(r => r.delayed > 0).sort((a,b) => b.delayed - a.delayed || b.delayPct - a.delayPct).slice(0, 3);
-  lastTop3RouteNames = top3R.map(r => r.name);
-  $('topRouteTable').innerHTML = top3R.map((r, i) => `<tr><td class="num">${i+1}</td><td class="col-name"><b>${esc(r.name)}</b></td><td class="num c-blue">${r.total}</td><td class="num c-ok">${r.onTime}</td><td class="num c-late">${r.delayed}</td><td class="num c-late">${r.delayPct}%</td><td class="num">${renderPerfCell(r.perf)}</td></tr>`).join('') || `<tr><td colspan="7" class="empty-cell">${noMatchMsg}</td></tr>`;
+  $('dashForemanCount').textContent = foremen.length ? `${foremen.length}` : '';
+  $('dashForemanTable').innerHTML = renderPerfRows(foremen, noMatchMsg);
 
-  const clientRawRows = selectedClientFilter ? rows.filter(r => String(r.client||'').trim().toLowerCase() === selectedClientFilter.trim().toLowerCase()) : rows;
+  const top5Vehicles = vehicles.filter(v => v.delayed > 0).sort((a,b) => b.delayed - a.delayed || b.delayPct - a.delayPct).slice(0, 5);
+  lastTop5VehicleNames = top5Vehicles.map(v => v.name);
+  $('topVehicleTable').innerHTML = top5Vehicles.map((v, i) => `
+    <tr><td class="num">${i+1}</td><td class="col-name"><b>${esc(v.name)}</b></td><td class="num c-blue">${v.total}</td><td class="num c-ok">${v.onTime}</td><td class="num c-late">${v.delayed}</td><td class="num c-late">${v.delayPct}%</td><td class="num">${renderPerfCell(v.perf)}</td></tr>
+  `).join('') || `<tr><td colspan="7" class="empty-cell">${noMatchMsg}</td></tr>`;
+
+  const top3Routes = routes.filter(r => r.delayed > 0).sort((a,b) => b.delayed - a.delayed || b.delayPct - a.delayPct).slice(0, 3);
+  lastTop3RouteNames = top3Routes.map(r => r.name);
+  $('topRouteTable').innerHTML = top3Routes.map((r, i) => `
+    <tr><td class="num">${i+1}</td><td class="col-name"><b>${esc(r.name)}</b></td><td class="num c-blue">${r.total}</td><td class="num c-ok">${r.onTime}</td><td class="num c-late">${r.delayed}</td><td class="num c-late">${r.delayPct}%</td><td class="num">${renderPerfCell(r.perf)}</td></tr>
+  `).join('') || `<tr><td colspan="7" class="empty-cell">${noMatchMsg}</td></tr>`;
+
+  const clientRawRows = selectedClientFilter
+    ? rows.filter(r => String(r.client || '').trim().toLowerCase() === selectedClientFilter.trim().toLowerCase())
+    : rows;
   lastClientRawRows = clientRawRows;
-  $('clientCount').textContent = `(${clients.length} clients)`; $('clientsTable').innerHTML = renderFullTabRows(clients, noMatchMsg, 'client');
+
+  $('clientCount').textContent = `(${clients.length} clients)`;
+  $('clientsTable').innerHTML = renderFullTabRows(clients, noMatchMsg, 'client');
   $('clientRawCount').textContent = selectedClientFilter ? `(${clientRawRows.length} trips · ${selectedClientFilter})` : `(${clientRawRows.length} trips)`;
   $('clientRawTable').innerHTML = renderRawTripRows(clientRawRows, noMatchMsg);
   $('clientRawNote').textContent = clientRawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${clientRawRows.length} trips` : '';
 
-  const branchRawRows = selectedBranchFilter ? rows.filter(r => String(r.branch||'').trim().toLowerCase() === selectedBranchFilter.trim().toLowerCase()) : rows;
+  const branchRawRows = selectedBranchFilter
+    ? rows.filter(r => String(r.branch || '').trim().toLowerCase() === selectedBranchFilter.trim().toLowerCase())
+    : rows;
   lastBranchRawRows = branchRawRows;
-  $('branchCount').textContent = `(Controlling Staff · ${branches.length})`; $('branchesTable').innerHTML = renderFullTabRows(branches, noMatchMsg, 'branch');
+
+  $('branchCount').textContent = `(Controlling Staff · ${branches.length})`;
+  $('branchesTable').innerHTML = renderFullTabRows(branches, noMatchMsg, 'branch');
   $('branchRawCount').textContent = selectedBranchFilter ? `(${branchRawRows.length} trips · ${selectedBranchFilter})` : `(${branchRawRows.length} trips)`;
   $('branchRawTable').innerHTML = renderRawTripRows(branchRawRows, noMatchMsg);
   $('branchRawNote').textContent = branchRawRows.length > MAX_DD_ROWS ? `Showing first ${MAX_DD_ROWS} of ${branchRawRows.length} trips` : '';
@@ -2404,43 +3163,117 @@ function render(){
   const delayCBStats = buildClientBranchDelayStats(rows);
   $('delayCBCount').textContent = `(${delayCBStats.length} client-branch pairs)`;
   $('delayCBTable').innerHTML = delayCBStats.map((x, i) => {
-    const sel = selectedDelayCB && selectedDelayCB.client === x.client && selectedDelayCB.branch === x.branch;
-    return `<tr class="row-clickable${sel ? ' row-selected' : ''}" data-cbclient="${esc(x.client)}" data-cbbranch="${esc(x.branch)}" title="Click to filter delayed trips below"><td class="num">${i+1}</td><td class="col-name"><b>${esc(x.client)}</b></td><td class="col-name">${esc(x.branch)}</td><td class="num c-blue">${x.total}</td><td class="num c-ok">${x.onTime}</td><td class="num"><span class="pill late">${x.delayed}</span></td><td class="num c-late">${x.delayPct}%</td><td class="num">${x.avgHrs} hrs</td></tr>`;
+    const isSel = selectedDelayCB && selectedDelayCB.client === x.client && selectedDelayCB.branch === x.branch;
+    return `
+      <tr class="row-clickable${isSel ? ' row-selected' : ''}" data-cbclient="${esc(x.client)}" data-cbbranch="${esc(x.branch)}" title="Click to filter delayed trips below">
+        <td class="num">${i + 1}</td><td class="col-name"><b>${esc(x.client)}</b></td>
+        <td class="col-name">${esc(x.branch)}</td><td class="num c-blue">${x.total}</td>
+        <td class="num c-ok">${x.onTime}</td><td class="num"><span class="pill late">${x.delayed}</span></td>
+        <td class="num c-late">${x.delayPct}%</td><td class="num">${x.avgHrs} hrs</td>
+      </tr>
+    `;
   }).join('') || `<tr><td colspan="8" class="empty-cell">${noMatchMsg}</td></tr>`;
 
-  const shownDelays = selectedDelayCB ? delayTrips.filter(r => (r.client||'Unknown') === selectedDelayCB.client && (r.branch||'Unknown') === selectedDelayCB.branch) : delayTrips;
-  lastDelayCBRows = shownDelays;
-  $('delayCount').textContent = selectedDelayCB ? `(${shownDelays.length} delayed trips · ${selectedDelayCB.client} / ${selectedDelayCB.branch})` : `(${shownDelays.length} delayed trips)`;
-  $('delaysTable').innerHTML = shownDelays.slice(0, MAX_DD_ROWS).map(r => `<tr><td>${esc(r.tripId||'-')}</td><td><b>${esc(r.vehicle)}</b></td><td class="col-name">${esc(r.client)}</td><td class="col-name">${esc(r.branch)}</td><td class="col-name">${esc(r.foreman)}</td><td class="col-name">${esc(r.route)}</td><td class="col-name">${esc(r.finalTouching||'-')}</td><td class="num"><span class="pill late">${esc(r.lateHrs||'Delayed')}</span></td><td class="num"><span class="pill amber">${esc(r.delayBand)}</span></td><td class="col-name">${esc(r.reason||'-')}</td></tr>`).join('') || `<tr><td colspan="10" class="empty-cell">${noMatchMsg}</td></tr>`;
+  const shownDelayTrips = selectedDelayCB
+    ? delayTrips.filter(r => (r.client || 'Unknown') === selectedDelayCB.client && (r.branch || 'Unknown') === selectedDelayCB.branch)
+    : delayTrips;
+  lastDelayCBRows = shownDelayTrips;
 
-  renderRoutePerformance(rows, noMatchMsg);
+  $('delayCount').textContent = selectedDelayCB
+    ? `(${shownDelayTrips.length} delayed trips · ${selectedDelayCB.client} / ${selectedDelayCB.branch})`
+    : `(${shownDelayTrips.length} delayed trips)`;
+  $('delaysTable').innerHTML = shownDelayTrips.slice(0, MAX_DD_ROWS).map(r => `
+    <tr>
+      <td>${esc(r.tripId||'-')}</td><td><b>${esc(r.vehicle)}</b></td>
+      <td class="col-name">${esc(r.client)}</td><td class="col-name">${esc(r.branch)}</td>
+      <td class="col-name">${esc(r.foreman)}</td><td class="col-name">${esc(r.route)}</td>
+      <td class="col-name">${esc(r.finalTouching||'-')}</td>
+      <td class="num"><span class="pill late">${esc(r.lateHrs||'Delayed')}</span></td>
+      <td class="num"><span class="pill amber">${esc(r.delayBand)}</span></td>
+      <td class="col-name">${esc(r.reason||'-')}</td>
+    </tr>
+  `).join('') || `<tr><td colspan="10" class="empty-cell">${noMatchMsg}</td></tr>`;
+
+  $('routeCount').textContent = `(${routes.length})`;
+  $('routesTable').innerHTML = renderFullTabRows([...routes].sort((a,b) => b.total - a.total), noMatchMsg);
+
   renderArrivalReport(rows, noMatchMsg);
   renderActionPlan(rows, noMatchMsg);
 
   $('vehicleCount').textContent = `(${vehicles.length})`;
   $('utilisationTable').innerHTML = renderFullTabRows([...vehicles].sort((a,b) => b.total - a.total), noMatchMsg);
+
   applyAllBoxSearches();
 }
 
-$('clientsTable').addEventListener('click', e => { const tr = e.target.closest('tr[data-client]'); if(!tr) return; const n = tr.dataset.client||''; selectedClientFilter = (selectedClientFilter.trim().toLowerCase()===n.trim().toLowerCase()) ? '' : n; render(); });
-$('branchesTable').addEventListener('click', e => { const tr = e.target.closest('tr[data-branch]'); if(!tr) return; const n = tr.dataset.branch||''; selectedBranchFilter = (selectedBranchFilter.trim().toLowerCase()===n.trim().toLowerCase()) ? '' : n; render(); });
-$('delayCBTable').addEventListener('click', e => { const tr = e.target.closest('tr[data-cbclient]'); if(!tr) return; const c = tr.dataset.cbclient||'', b = tr.dataset.cbbranch||''; selectedDelayCB = (selectedDelayCB && selectedDelayCB.client===c && selectedDelayCB.branch===b) ? null : {client:c, branch:b}; render(); });
+$('clientsTable').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-client]');
+  if(!tr) return;
+  const name = tr.dataset.client || '';
+  selectedClientFilter = (selectedClientFilter.trim().toLowerCase() === name.trim().toLowerCase()) ? '' : name;
+  render();
+});
+
+$('branchesTable').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-branch]');
+  if(!tr) return;
+  const name = tr.dataset.branch || '';
+  selectedBranchFilter = (selectedBranchFilter.trim().toLowerCase() === name.trim().toLowerCase()) ? '' : name;
+  render();
+});
+
+$('delayCBTable').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-cbclient]');
+  if(!tr) return;
+  const client = tr.dataset.cbclient || '';
+  const branch = tr.dataset.cbbranch || '';
+  if(selectedDelayCB && selectedDelayCB.client === client && selectedDelayCB.branch === branch){
+    selectedDelayCB = null;
+  } else {
+    selectedDelayCB = { client, branch };
+  }
+  render();
+});
+
 $('arrFromDate').addEventListener('change', e => { arrFromDate = e.target.value; arrSelectedDate = ''; render(); });
 $('arrToDate').addEventListener('change', e => { arrToDate = e.target.value; arrSelectedDate = ''; render(); });
-$('arrResetBtn').addEventListener('click', () => { arrFromDate=''; arrToDate=''; arrSelectedDate=''; $('arrFromDate').value=''; $('arrToDate').value=''; render(); });
-$('arrivalSummaryTable').addEventListener('click', e => { const tr = e.target.closest('tr[data-arrdate]'); if(!tr) return; arrSelectedDate = (arrSelectedDate===tr.dataset.arrdate) ? '' : tr.dataset.arrdate; render(); });
+$('arrResetBtn').addEventListener('click', () => {
+  arrFromDate = ''; arrToDate = ''; arrSelectedDate = '';
+  $('arrFromDate').value = ''; $('arrToDate').value = '';
+  render();
+});
+$('arrivalSummaryTable').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-arrdate]');
+  if(!tr) return;
+  const d = tr.dataset.arrdate || '';
+  arrSelectedDate = (arrSelectedDate === d) ? '' : d;
+  render();
+});
 
-const sectionMap = { dashboard:'dashboard', clients:'clientsSection', branches:'branchesSection', delays:'delaysSection', routes:'routesSection', arrivals:'arrivalsSection', charts:'chartsSection', actionplan:'actionPlanSection', aianalysis:'aiAnalysisSection', utilisation:'utilisationSection' };
-const titleMap = { dashboard:'Dashboard', clients:'Client Performance', branches:'Branch Performance', delays:'Delay Report', routes:'Route Performance', arrivals:'Arrival Report', charts:'Charts — Performance Overview', actionplan:'Action Plan — Warning & Removal', aianalysis:'AI Analysis — Delay Remarks', utilisation:'Vehicle Utilisation' };
+const sectionMap = {
+  dashboard:'dashboard', clients:'clientsSection', branches:'branchesSection',
+  delays:'delaysSection', routes:'routesSection', arrivals:'arrivalsSection',
+  charts:'chartsSection', actionplan:'actionPlanSection', aianalysis:'aiAnalysisSection',
+  utilisation:'utilisationSection'
+};
+const titleMap = {
+  dashboard:'Dashboard', clients:'Client Performance', branches:'Branch Performance',
+  delays:'Delay Report', routes:'Route Performance', arrivals:'Arrival Report',
+  charts:'Charts — Performance Overview', actionplan:'Action Plan — Warning & Removal',
+  aianalysis:'AI Analysis — Delay Remarks', utilisation:'Vehicle Utilisation'
+};
 
 document.querySelectorAll('.navitem[data-page]').forEach(el => el.addEventListener('click', () => {
-  document.querySelectorAll('.navitem').forEach(x => x.classList.remove('active')); el.classList.add('active');
+  document.querySelectorAll('.navitem').forEach(x => x.classList.remove('active'));
+  el.classList.add('active');
   const page = el.dataset.page;
   Object.values(sectionMap).forEach(id => $(id).classList.add('hidden'));
-  const target = $(sectionMap[page]); target.classList.remove('hidden'); target.classList.remove('page-animate'); void target.offsetWidth; target.classList.add('page-animate');
+  const target = $(sectionMap[page]);
+  target.classList.remove('hidden');
+  target.classList.remove('page-animate'); void target.offsetWidth; target.classList.add('page-animate');
   $('pageTitle').textContent = titleMap[page] || 'Dashboard';
-  if(page === 'charts') setTimeout(renderAllCharts, 40);
-  else if(page === 'aianalysis') setTimeout(renderAIAnalysis, 40);
+  if(page === 'charts'){ setTimeout(renderAllCharts, 40); }
+  else if(page === 'aianalysis'){ setTimeout(renderAIAnalysis, 40); }
 }));
 
 render();
