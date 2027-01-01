@@ -150,10 +150,11 @@ LATE_HRS_ALIASES: List[str] = [
 ]
 
 KM_ALIASES: List[str] = [
-    "total km", "total kms", "running km", "running kms", "actual km", "actual kms",
+    "km", "kms", "route km", "route kms", "total km", "total kms",
+    "running km", "running kms", "actual km", "actual kms",
     "covered km", "covered kms", "trip km", "trip kms", "distance km", "distance in km",
     "total distance", "actual distance", "run km", "km run", "billing km", "billed km",
-    "gps km", "odometer km", "kms", "km", "distance",
+    "gps km", "odometer km", "distance",
 ]
 
 ALIAS: Dict[str, List[str]] = {
@@ -217,8 +218,8 @@ AI_REASON_RULES: List[Tuple[str, Tuple[str, ...]]] = [
 ]
 
 DATA_DIR = os.path.dirname(os.path.abspath(__file__))
-SCHEMA_VERSION = 10
-SHARED_BACKUP_PATH = os.path.join(tempfile.gettempdir(), "fleet_dashboard_niteshapp_state_v10.json")
+SCHEMA_VERSION = 11
+SHARED_BACKUP_PATH = os.path.join(tempfile.gettempdir(), "fleet_dashboard_niteshapp_state_v11.json")
 STATE_LOCK = threading.Lock()
 
 
@@ -2243,9 +2244,9 @@ td.col-name, th.col-name{
       </div>
     </div>
 
-    <div class="card">
+    <div class="card section-gap">
       <h3 class="section-title">
-        <span>Vehicle Utilisation — Target 14,000 KM</span>
+        <span>Vehicle Utilisation — Target 14,000 KM (Click vehicle to view Route-Wise KM)</span>
         <span class="title-right">
           <span class="badge-count" id="vehicleCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('utilisationTbl','Vehicle_Utilisation_KM','util_cb')">⬇ Excel</button>
@@ -2254,19 +2255,46 @@ td.col-name, th.col-name{
       </h3>
       <div class="box-search-wrap">
         <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-        <input type="search" class="box-search" id="srch-utilisation" data-tbody="utilisationTable" placeholder="Search vehicle number, client, branch...">
+        <input type="search" class="box-search" id="srch-utilisation" data-tbody="utilisationTable" placeholder="Search vehicle number, client, branch, route...">
       </div>
       <div class="tablewrap tall">
         <table id="utilisationTbl">
           <thead>
             <tr>
               <th class="col-name">Vehicle Number</th><th class="col-name">Client</th><th class="col-name">Branch</th>
-              <th class="num">Trips</th><th class="num">On-Time</th><th class="num">Delay</th>
-              <th class="num">Target KM</th><th class="num">Covered KM</th><th class="num">Remaining KM</th>
+              <th class="num">Routes</th><th class="num">Trips</th><th class="num">On-Time</th><th class="num">Delay</th>
+              <th class="num">Target KM</th><th class="num">Total Covered KM</th><th class="num">Remaining KM</th>
               <th class="num">KM Util %</th><th class="num">Perf %</th>
             </tr>
           </thead>
           <tbody id="utilisationTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card" id="vehRouteKmCard">
+      <h3 class="section-title">
+        <span>🗺️ Vehicle + Route Wise KM Breakdown</span>
+        <span class="title-right">
+          <span class="badge-count" id="vehRouteKmCount"></span>
+          <button type="button" class="dl-mini" onclick="downloadBoxExcel('vehRouteKmTbl','Vehicle_Route_Wise_KM','util_route')">⬇ Excel</button>
+          <button type="button" class="wa-mini" onclick="shareTableWhatsApp('vehRouteKmTbl','Vehicle Route Wise KM Breakdown')" title="Share on WhatsApp">__WA_ICON__</button>
+        </span>
+      </h3>
+      <div class="box-search-wrap">
+        <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input type="search" class="box-search" id="srch-veh-route-km" data-tbody="vehRouteKmTable" placeholder="Search vehicle number, route, client, branch...">
+      </div>
+      <div class="tablewrap tall">
+        <table id="vehRouteKmTbl">
+          <thead>
+            <tr>
+              <th class="num">#</th><th class="col-name">Vehicle Number</th><th class="col-name">Route</th>
+              <th class="col-name">Client</th><th class="col-name">Branch</th>
+              <th class="num">Trips on Route</th><th class="num">Avg KM / Trip</th><th class="num">Route Total KM</th>
+            </tr>
+          </thead>
+          <tbody id="vehRouteKmTable"></tbody>
         </table>
       </div>
     </div>
@@ -2333,6 +2361,7 @@ let selectedClientFilter = '';
 let selectedBranchFilter = '';
 let selectedDelayCB = null;
 let selectedUtilCB = null;
+let selectedUtilVehicle = '';
 let selectedActionCat = '';
 let selectedActionVehicle = '';
 let selectedActionGroup = null;
@@ -2347,6 +2376,7 @@ let lastClientRawRows = [];
 let lastBranchRawRows = [];
 let lastDelayCBRows = [];
 let lastUtilCBRows = [];
+let lastUtilRouteRows = [];
 let lastActionRawRows = [];
 let lastAIRawRows = [];
 let lastArrivalRows = [];
@@ -2483,6 +2513,7 @@ function getReferenceRawRows(scope){
   if(scope === 'delayed') return allRows.filter(r => r.isDelayed);
   if(scope === 'delay_cb') return lastDelayCBRows;
   if(scope === 'util_cb') return lastUtilCBRows;
+  if(scope === 'util_route') return lastUtilRouteRows;
   if(scope === 'arrival') return lastArrivalRows;
   if(scope === 'client_raw') return lastClientRawRows;
   if(scope === 'branch_raw') return lastBranchRawRows;
@@ -2683,10 +2714,11 @@ function buildVehicleKmStats(rows){
   const map = {};
   rows.forEach(r => {
     const v = r.vehicle || 'Unassigned';
-    if(!map[v]) map[v] = { name: v, clients: new Set(), branches: new Set(), total: 0, onTime: 0, delayed: 0, coveredKm: 0 };
+    if(!map[v]) map[v] = { name: v, clients: new Set(), branches: new Set(), routes: new Set(), total: 0, onTime: 0, delayed: 0, coveredKm: 0 };
     map[v].total++;
     if(r.client) map[v].clients.add(r.client);
     if(r.branch) map[v].branches.add(r.branch);
+    if(r.route) map[v].routes.add(r.route);
     if(r.isDelayed) map[v].delayed++;
     else map[v].onTime++;
     map[v].coveredKm += Number(r.km || 0);
@@ -2698,6 +2730,7 @@ function buildVehicleKmStats(rows){
       name: x.name,
       client: [...x.clients].join(', ') || 'Unknown',
       branch: [...x.branches].join(', ') || 'Unknown',
+      routeCount: x.routes.size,
       total: x.total,
       onTime: x.onTime,
       delayed: x.delayed,
@@ -2709,6 +2742,33 @@ function buildVehicleKmStats(rows){
       delayPct: pct(x.delayed, x.total)
     };
   }).sort((a, b) => b.coveredKm - a.coveredKm || b.total - a.total);
+}
+
+function buildVehicleRouteKmStats(rows){
+  const map = {};
+  rows.forEach(r => {
+    const v = r.vehicle || 'Unassigned';
+    const rt = r.route || 'Unknown';
+    const key = `${v}|||${rt}`;
+    if(!map[key]) map[key] = { vehicle: v, route: rt, clients: new Set(), branches: new Set(), trips: 0, totalKm: 0 };
+    map[key].trips++;
+    if(r.client) map[key].clients.add(r.client);
+    if(r.branch) map[key].branches.add(r.branch);
+    map[key].totalKm += Number(r.km || 0);
+  });
+  return Object.values(map).map(x => {
+    const totalKm = Math.round(x.totalKm * 10) / 10;
+    const avgKm = x.trips ? Math.round((totalKm / x.trips) * 10) / 10 : 0;
+    return {
+      vehicle: x.vehicle,
+      route: x.route,
+      client: [...x.clients].join(', ') || 'Unknown',
+      branch: [...x.branches].join(', ') || 'Unknown',
+      trips: x.trips,
+      avgKm,
+      totalKm
+    };
+  }).sort((a, b) => b.totalKm - a.totalKm || b.trips - a.trips);
 }
 
 function renderKmCBRows(items, emptyMsg, clickable = false){
@@ -3571,21 +3631,47 @@ function render(){
     ? `(${totalVeh} vehicles · ${selectedUtilCB.client} / ${selectedUtilCB.branch})`
     : `(${totalVeh} vehicles · Target 14,000 km)`;
 
-  $('utilisationTable').innerHTML = vehKmStats.map(v => `
+  $('utilisationTable').innerHTML = vehKmStats.map(v => {
+    const isSel = selectedUtilVehicle && selectedUtilVehicle === v.name;
+    return `
+      <tr class="row-clickable${isSel ? ' row-selected' : ''}" data-utilveh="${esc(v.name)}" title="Click to view route-wise KM for ${esc(v.name)}">
+        <td class="col-name"><b>${esc(v.name)}</b></td>
+        <td class="col-name">${esc(v.client)}</td>
+        <td class="col-name">${esc(v.branch)}</td>
+        <td class="num c-blue">${v.routeCount}</td>
+        <td class="num c-blue">${v.total}</td>
+        <td class="num c-ok">${v.onTime}</td>
+        <td class="num c-late">${v.delayed}</td>
+        <td class="num">${fmtKm(v.targetKm)}</td>
+        <td class="num c-ok"><b>${fmtKm(v.coveredKm)}</b></td>
+        <td class="num ${v.remainingKm > 0 ? 'c-amber' : 'c-ok'}">${fmtKm(v.remainingKm)}</td>
+        <td class="num">${renderKmUtilPill(v.utilPct)}</td>
+        <td class="num">${renderPerfCell(v.perf)}</td>
+      </tr>
+    `;
+  }).join('') || `<tr><td colspan="12" class="empty-cell">${noMatchMsg}</td></tr>`;
+
+  const routeKmBaseRows = selectedUtilVehicle
+    ? utilBaseRows.filter(r => (r.vehicle || 'Unassigned') === selectedUtilVehicle)
+    : utilBaseRows;
+  lastUtilRouteRows = routeKmBaseRows;
+  const vehRouteStats = buildVehicleRouteKmStats(routeKmBaseRows);
+  const routeKmSum = Math.round(vehRouteStats.reduce((s, x) => s + x.totalKm, 0) * 10) / 10;
+  $('vehRouteKmCount').textContent = selectedUtilVehicle
+    ? `(${vehRouteStats.length} routes · ${selectedUtilVehicle} · Total: ${fmtKm(routeKmSum)} km)`
+    : `(${vehRouteStats.length} vehicle-route pairs · Total: ${fmtKm(routeKmSum)} km)`;
+  $('vehRouteKmTable').innerHTML = vehRouteStats.map((x, i) => `
     <tr>
-      <td class="col-name"><b>${esc(v.name)}</b></td>
-      <td class="col-name">${esc(v.client)}</td>
-      <td class="col-name">${esc(v.branch)}</td>
-      <td class="num c-blue">${v.total}</td>
-      <td class="num c-ok">${v.onTime}</td>
-      <td class="num c-late">${v.delayed}</td>
-      <td class="num">${fmtKm(v.targetKm)}</td>
-      <td class="num c-ok"><b>${fmtKm(v.coveredKm)}</b></td>
-      <td class="num ${v.remainingKm > 0 ? 'c-amber' : 'c-ok'}">${fmtKm(v.remainingKm)}</td>
-      <td class="num">${renderKmUtilPill(v.utilPct)}</td>
-      <td class="num">${renderPerfCell(v.perf)}</td>
+      <td class="num">${i + 1}</td>
+      <td class="col-name"><b>${esc(x.vehicle)}</b></td>
+      <td class="col-name">${esc(x.route)}</td>
+      <td class="col-name">${esc(x.client)}</td>
+      <td class="col-name">${esc(x.branch)}</td>
+      <td class="num c-blue">${x.trips}</td>
+      <td class="num">${fmtKm(x.avgKm)}</td>
+      <td class="num c-ok"><b>${fmtKm(x.totalKm)}</b></td>
     </tr>
-  `).join('') || `<tr><td colspan="11" class="empty-cell">${noMatchMsg}</td></tr>`;
+  `).join('') || `<tr><td colspan="8" class="empty-cell">${noMatchMsg}</td></tr>`;
 
   applyAllBoxSearches();
 }
@@ -3629,7 +3715,17 @@ $('utilKmCBTable').addEventListener('click', e => {
   } else {
     selectedUtilCB = { client, branch };
   }
+  selectedUtilVehicle = '';
   render();
+});
+
+$('utilisationTable').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-utilveh]');
+  if(!tr) return;
+  const v = tr.dataset.utilveh || '';
+  selectedUtilVehicle = (selectedUtilVehicle === v) ? '' : v;
+  render();
+  if(selectedUtilVehicle){ $('vehRouteKmCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
 });
 
 $('arrFromDate').addEventListener('change', e => { arrFromDate = e.target.value; arrSelectedDate = ''; render(); });
