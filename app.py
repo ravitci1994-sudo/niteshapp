@@ -88,6 +88,13 @@ st.markdown(
       [data-testid="stPopoverBody"] * {
         color: #17233b !important;
       }
+      [data-testid="stPopoverBody"] code {
+        background: #e2e8f0 !important;
+        color: #0f172a !important;
+        padding: 1px 6px !important;
+        border-radius: 5px !important;
+        font-weight: 700 !important;
+      }
       [data-testid="stFileUploader"] section {
         background: rgba(241,245,249,0.92) !important;
         border: 1px dashed rgba(37,99,235,0.45) !important;
@@ -153,8 +160,11 @@ KM_ALIASES: List[str] = [
     "km", "kms", "route km", "route kms", "total km", "total kms",
     "running km", "running kms", "actual km", "actual kms",
     "covered km", "covered kms", "trip km", "trip kms", "distance km", "distance in km",
-    "total distance", "actual distance", "run km", "km run", "billing km", "billed km",
-    "gps km", "odometer km", "distance",
+    "route distance", "trip distance", "total distance", "actual distance", "gps distance",
+    "run km", "km run", "billing km", "billed km", "std km", "standard km", "fixed km",
+    "approx km", "est km", "estimated km", "google km", "gps km", "odometer km",
+    "kilometer", "kilometers", "kilometre", "kilometres", "kilo meter",
+    "distance", "dist", "odometer", "odo", "total run", "mileage",
 ]
 
 ALIAS: Dict[str, List[str]] = {
@@ -218,8 +228,8 @@ AI_REASON_RULES: List[Tuple[str, Tuple[str, ...]]] = [
 ]
 
 DATA_DIR = os.path.dirname(os.path.abspath(__file__))
-SCHEMA_VERSION = 12
-SHARED_BACKUP_PATH = os.path.join(tempfile.gettempdir(), "fleet_dashboard_niteshapp_state_v12.json")
+SCHEMA_VERSION = 13
+SHARED_BACKUP_PATH = os.path.join(tempfile.gettempdir(), "fleet_dashboard_niteshapp_state_v13.json")
 STATE_LOCK = threading.Lock()
 
 
@@ -305,10 +315,9 @@ def _compact_header(s: object) -> str:
 
 
 def find_km_candidates(keys: List[str]) -> List[str]:
-    skip_words = (
+    hard_skip = (
         "rate", "cost", "charge", "price", "amount", "rs", "inr",
-        "target", "limit", "per km", "perkm", "slab", "extra",
-        "remark", "reason", "status", "diff", "cpk", "freight",
+        "per km", "perkm", "remark", "reason", "status", "cpk", "freight",
     )
     candidates: List[str] = []
     seen = set()
@@ -322,7 +331,7 @@ def find_km_candidates(keys: List[str]) -> List[str]:
 
     # Priority 1: Exact "KM" / "KMs" / "K.M." / "KM_2" etc.
     for orig, nk, ck in norm_keys:
-        if any(sw in nk or sw in ck for sw in skip_words):
+        if any(sw in nk or sw in ck for sw in hard_skip):
             continue
         if ck in ("km", "kms") or re.fullmatch(r"kms?_?\d*", ck):
             add_cand(orig)
@@ -331,19 +340,19 @@ def find_km_candidates(keys: List[str]) -> List[str]:
     for a in KM_ALIASES:
         ca = _compact_header(a)
         for orig, nk, ck in norm_keys:
-            if any(sw in nk or sw in ck for sw in skip_words):
+            if any(sw in nk or sw in ck for sw in hard_skip):
                 continue
             if nk == a or ck == ca:
                 add_cand(orig)
 
     # Priority 3: Partial / word-boundary matches
     for a in KM_ALIASES:
-        pat = re.compile(r"\b" + re.escape(a) + r"\b") if len(a) <= 3 else None
+        pat = re.compile(r"\b" + re.escape(a) + r"\b") if len(a) <= 4 else None
         for orig, nk, ck in norm_keys:
-            if any(sw in nk or sw in ck for sw in skip_words):
+            if any(sw in nk or sw in ck for sw in hard_skip):
                 continue
             matched = bool(pat.search(nk)) if pat else (a in nk)
-            if matched or ("km" in ck and len(ck) <= 18):
+            if matched or ("km" in ck and len(ck) <= 22) or ("dist" in ck and len(ck) <= 22):
                 add_cand(orig)
 
     return candidates
@@ -805,7 +814,7 @@ def parse_pandas_fallback(data: bytes, filename: str) -> List[Dict[str, str]]:
     return out
 
 
-def parse_file_bytes(data: bytes, filename: str) -> Tuple[List[Dict[str, object]], Optional[str], Dict[str, str]]:
+def parse_file_bytes(data: bytes, filename: str, km_override: str = "") -> Tuple[List[Dict[str, object]], Optional[str], Dict[str, object]]:
     low = filename.lower()
     raw_dicts: List[Dict[str, str]] = []
     try:
@@ -823,13 +832,13 @@ def parse_file_bytes(data: bytes, filename: str) -> Tuple[List[Dict[str, object]
     except Exception as exc:
         return [], f"{filename} read error ({exc}). Please save as .xlsx or .csv.", {}
 
-    cleaned, meta = clean_rows(raw_dicts)
+    cleaned, meta = clean_rows(raw_dicts, km_override=km_override)
     if cleaned and (low.endswith(".xlsx") or low.endswith(".xlsm")):
         total_km_check = sum(float(r.get("km", 0) or 0) for r in cleaned)
         if total_km_check <= 0:
             try:
                 fb_dicts = parse_pandas_fallback(data, filename)
-                fb_cleaned, fb_meta = clean_rows(fb_dicts)
+                fb_cleaned, fb_meta = clean_rows(fb_dicts, km_override=km_override)
                 if fb_cleaned and sum(float(r.get("km", 0) or 0) for r in fb_cleaned) > 0:
                     cleaned, meta = fb_cleaned, fb_meta
             except Exception:
@@ -842,10 +851,10 @@ def parse_file_bytes(data: bytes, filename: str) -> Tuple[List[Dict[str, object]
     return cleaned, None, meta
 
 
-def clean_rows(raw: List[Dict[str, str]]) -> Tuple[List[Dict[str, object]], Dict[str, str]]:
+def clean_rows(raw: List[Dict[str, str]], km_override: str = "") -> Tuple[List[Dict[str, object]], Dict[str, object]]:
     out: List[Dict[str, object]] = []
     skipped_transit = 0
-    meta: Dict[str, str] = {"branch": "", "final_touch": "", "late_hrs": "", "km": "", "skipped_transit": "0"}
+    meta: Dict[str, object] = {"branch": "", "final_touch": "", "late_hrs": "", "km": "", "skipped_transit": "0", "all_cols": []}
     all_keys_ordered: List[str] = []
     seen_all_keys = set()
     for row_item in raw[:50]:
@@ -855,14 +864,17 @@ def clean_rows(raw: List[Dict[str, str]]) -> Tuple[List[Dict[str, object]], Dict
                 all_keys_ordered.append(rk)
 
     km_candidates = find_km_candidates(all_keys_ordered)
-    best_km_key = km_candidates[0] if km_candidates else ""
-    if km_candidates and raw:
-        best_count = -1
-        for ck in km_candidates:
-            nz = sum(1 for r_item in raw if parse_km_float(r_item.get(ck, "")) > 0)
-            if nz > best_count:
-                best_count = nz
-                best_km_key = ck
+    if km_override and km_override in all_keys_ordered:
+        best_km_key = km_override
+    else:
+        best_km_key = km_candidates[0] if km_candidates else ""
+        if km_candidates and raw:
+            best_count = -1
+            for ck in km_candidates:
+                nz = sum(1 for r_item in raw if parse_km_float(r_item.get(ck, "")) > 0)
+                if nz > best_count:
+                    best_count = nz
+                    best_km_key = ck
 
     if raw:
         sample_keys = all_keys_ordered or list(raw[0].keys())
@@ -870,6 +882,7 @@ def clean_rows(raw: List[Dict[str, str]]) -> Tuple[List[Dict[str, object]], Dict
         meta["final_touch"] = find_final_touch_key(sample_keys) or ""
         meta["late_hrs"] = find_late_hrs_key(sample_keys) or ""
         meta["km"] = best_km_key
+        meta["all_cols"] = sample_keys
 
     for x in raw:
         keys = list(x.keys())
@@ -1017,8 +1030,9 @@ def find_repo_data_file() -> Optional[str]:
 
 def save_backup(state: Dict[str, object]) -> None:
     try:
+        serializable = {k: v for k, v in state.items() if not k.startswith("_")}
         with open(SHARED_BACKUP_PATH, "w", encoding="utf-8") as f:
-            json.dump(state, f, ensure_ascii=False)
+            json.dump(serializable, f, ensure_ascii=False)
     except OSError:
         pass
 
@@ -1094,14 +1108,17 @@ def render_file_controls() -> None:
     if uploaded_files:
         merged_new = [r for r in shared_state.get("rows", []) if r.get("isClosed")]
         file_names, errors = [], []
-        last_meta: Dict[str, str] = {}
+        last_meta: Dict[str, object] = {}
         total_skipped = 0
+        raw_blobs: List[Tuple[str, bytes]] = list(shared_state.get("_raw_files") or [])
         for uf in uploaded_files:
-            parsed, err, meta = parse_file_bytes(uf.getvalue(), uf.name)
+            fbytes = uf.getvalue()
+            parsed, err, meta = parse_file_bytes(fbytes, uf.name)
             total_skipped += int(meta.get("skipped_transit", "0") or 0)
             if parsed:
                 merged_new = merge_rows(merged_new, parsed)
                 file_names.append(uf.name)
+                raw_blobs.append((uf.name, fbytes))
                 last_meta = dict(meta)
             if err:
                 errors.append(err)
@@ -1115,6 +1132,7 @@ def render_file_controls() -> None:
                     "rows": merged_new,
                     "error": " | ".join(errors),
                     "meta": last_meta,
+                    "_raw_files": raw_blobs[-5:],
                 })
                 save_backup(shared_state)
             st.session_state["uploader_nonce"] = st.session_state.get("uploader_nonce", 0) + 1
@@ -1123,11 +1141,36 @@ def render_file_controls() -> None:
         elif errors:
             st.error(" | ".join(errors))
 
+    all_cols = list(col_meta.get("all_cols") or [])
+    raw_blobs_saved = list(shared_state.get("_raw_files") or [])
+    if has_data and all_cols:
+        cur_km_col = str(col_meta.get("km") or "")
+        km_opts = ["(Auto Detect)"] + all_cols
+        default_idx = km_opts.index(cur_km_col) if cur_km_col in km_opts else 0
+        chosen_km = st.selectbox("KM Column (agar auto-match na ho toh select karein)", km_opts, index=default_idx, key="sel_km_col")
+        if chosen_km != "(Auto Detect)" and chosen_km != cur_km_col:
+            re_rows: List[Dict[str, object]] = []
+            re_meta: Dict[str, object] = dict(col_meta)
+            if raw_blobs_saved:
+                for bname, bbytes in raw_blobs_saved:
+                    p_rows, _, p_meta = parse_file_bytes(bbytes, bname, km_override=chosen_km)
+                    if p_rows:
+                        re_rows = merge_rows(re_rows, p_rows)
+                        re_meta = dict(p_meta)
+            elif repo_candidate and os.path.isfile(repo_candidate):
+                with open(repo_candidate, "rb") as rf:
+                    re_rows, _, re_meta = parse_file_bytes(rf.read(), os.path.basename(repo_candidate), km_override=chosen_km)
+            if re_rows:
+                with STATE_LOCK:
+                    shared_state.update({"rows": re_rows, "meta": re_meta})
+                    save_backup(shared_state)
+                safe_rerun()
+
     c1, c2 = st.columns(2)
     with c1:
         if st.button("🗑 Remove File", key="btn_clear_shared"):
             with STATE_LOCK:
-                shared_state.update({"schema_version": SCHEMA_VERSION, "source": "cleared", "filename": "", "rows": [], "error": "", "meta": {}})
+                shared_state.update({"schema_version": SCHEMA_VERSION, "source": "cleared", "filename": "", "rows": [], "error": "", "meta": {}, "_raw_files": []})
                 save_backup(shared_state)
             st.session_state["uploader_nonce"] = st.session_state.get("uploader_nonce", 0) + 1
             safe_rerun()
