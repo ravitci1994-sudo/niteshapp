@@ -3129,10 +3129,10 @@ function shareTableWhatsApp(tableId, title){
   const msg = formatAOAForWhatsApp(tableToAOA(tableId), title);
   if(!msg){ alert('No data available in this box to share on WhatsApp.'); return; }
   if(el){
-    captureElementPngDataURL(el);
+    captureElementPngDataURL(el, title);
   }
   const withNote = msg + '\n\n(Table screenshot PNG auto-downloaded — attach it in WhatsApp)';
-  openWhatsAppText(withNote);
+  setTimeout(() => openWhatsAppText(withNote), 350);
 }
 
 function shareChartWhatsApp(chartId){
@@ -3193,9 +3193,82 @@ function shareListWhatsApp(listId, title){
 }
 
 // ---------- Per-Box Mail Share Helpers ----------
-function captureElementPngDataURL(el){
+function renderTableToPngCanvas(tableEl, titleText){
+  const rows = [];
+  const trs = [...tableEl.querySelectorAll('tr')].filter(tr => tr.style.display !== 'none');
+  trs.slice(0, 32).forEach(tr => {
+    const cells = [...tr.querySelectorAll('th,td')].map(c => c.textContent.replace(/\s+/g, ' ').trim());
+    if(cells.length) rows.push({ isHeader: Boolean(tr.querySelector('th')), cells });
+  });
+  if(!rows.length) return null;
+
+  const colCount = Math.max(...rows.map(r => r.cells.length));
+  const colWidths = new Array(colCount).fill(110);
+  rows.forEach(r => {
+    r.cells.forEach((txt, idx) => {
+      const est = Math.min(Math.max(txt.length * 7.4 + 22, 72), 260);
+      if(est > colWidths[idx]) colWidths[idx] = est;
+    });
+  });
+
+  const padX = 18;
+  const titleH = 38;
+  const rowH = 26;
+  const totalW = colWidths.reduce((a, b) => a + b, 0) + padX * 2;
+  const totalH = titleH + rows.length * rowH + padX * 2;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.min(totalW, 2400);
+  canvas.height = Math.min(totalH, 1600);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.fillStyle = '#0d162b';
+  ctx.font = 'bold 15px Segoe UI, Arial, sans-serif';
+  ctx.fillText(titleText || 'Fleet Table Snapshot', padX, 26);
+
+  let y = titleH + 6;
+  rows.forEach(r => {
+    if(y + rowH > canvas.height - 8) return;
+    let x = padX;
+    r.cells.forEach((txt, idx) => {
+      const w = colWidths[idx] || 110;
+      ctx.fillStyle = r.isHeader ? '#dbeafe' : (y % 2 === 0 ? '#f8fafc' : '#ffffff');
+      ctx.fillRect(x, y, w, rowH);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, y, w, rowH);
+
+      ctx.fillStyle = r.isHeader ? '#0f172a' : '#1e293b';
+      ctx.font = r.isHeader ? 'bold 11.5px Segoe UI, Arial, sans-serif' : '11px Segoe UI, Arial, sans-serif';
+      const maxChars = Math.max(4, Math.floor((w - 12) / 6.8));
+      const clipped = txt.length > maxChars ? txt.slice(0, maxChars - 1) + '…' : txt;
+      ctx.fillText(clipped, x + 6, y + 17);
+      x += w;
+    });
+    y += rowH;
+  });
+  return canvas;
+}
+
+function captureElementPngDataURL(el, titleText = ''){
   try{
     if(!el) return '';
+    const tbl = el.tagName === 'TABLE' ? el : el.querySelector('table');
+    if(tbl){
+      const canvas = renderTableToPngCanvas(tbl, titleText);
+      if(canvas){
+        const pngUrl = canvas.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.href = pngUrl;
+        a.download = `Fleet_Table_Snapshot_${fileStamp()}.png`;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => a.remove(), 250);
+        return pngUrl;
+      }
+    }
     const rect = el.getBoundingClientRect();
     const w = Math.min(Math.max(Math.round(rect.width || 900), 480), 1400);
     const h = Math.min(Math.max(Math.round(rect.height || 260), 140), 1200);
@@ -3220,7 +3293,7 @@ function captureElementPngDataURL(el){
         a.download = `Fleet_Table_Snapshot_${fileStamp()}.png`;
         document.body.appendChild(a);
         a.click();
-        setTimeout(() => a.remove(), 150);
+        setTimeout(() => a.remove(), 250);
       } catch(e){}
     };
     img.src = svgUrl;
@@ -3233,7 +3306,7 @@ function captureElementPngDataURL(el){
 function openMailText(subject, body, sourceElId = ''){
   const cleanBody = String(body || '').replace(/\*/g, '');
   if(sourceElId && $(sourceElId)){
-    captureElementPngDataURL($(sourceElId));
+    captureElementPngDataURL($(sourceElId), subject);
   }
   const mailtoUrl = `mailto:ravitci1994@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(cleanBody)}`;
   window.open(mailtoUrl, '_blank');
