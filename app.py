@@ -1219,6 +1219,13 @@ WA_SVG_ICON = (
 rows_json = json.dumps(rows_to_render, ensure_ascii=False).replace("</", "<\\/")
 status_json = json.dumps(status_text, ensure_ascii=False).replace("</", "<\\/")
 wa_icon_json = json.dumps(WA_SVG_ICON, ensure_ascii=False).replace("</", "<\\/")
+MAIL_SVG_ICON = (
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    '<rect x="2" y="4" width="20" height="16" rx="2"></rect>'
+    '<path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>'
+    '</svg>'
+)
+mail_icon_json = json.dumps(MAIL_SVG_ICON, ensure_ascii=False).replace("</", "<\\/")
 status_is_err_json = "true" if (not rows_to_render and bool(err_msg)) else "false"
 
 HTML_TEMPLATE = r"""<!DOCTYPE html>
@@ -1339,6 +1346,63 @@ h1{font-size:21px;margin:0;letter-spacing:-0.3px;transition:opacity 0.5s ease}
 .wa-mini svg{width:13.5px;height:13.5px;display:block}
 .wa-mini:hover{background:#16a34a;color:#ffffff;border-color:#16a34a;transform:translateY(-2px) scale(1.06);box-shadow:0 6px 14px -6px rgba(22,163,74,0.65)}
 .wa-mini:active{transform:scale(0.94)}
+
+/* ---------- Per-Box Mail Icon-Only Button ---------- */
+.mail-mini{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:24px;height:24px;padding:0;border-radius:7px;cursor:pointer;
+  border:1px solid rgba(37,99,235,0.35);background:rgba(219,234,254,0.95);
+  color:#2563eb;flex-shrink:0;
+  transition:transform 0.45s var(--slow-ease), background 0.45s ease, color 0.45s ease, box-shadow 0.45s ease;
+}
+.mail-mini svg{width:13.5px;height:13.5px;display:block}
+.mail-mini:hover{background:#2563eb;color:#ffffff;border-color:#2563eb;transform:translateY(-2px) scale(1.06);box-shadow:0 6px 14px -6px rgba(37,99,235,0.65)}
+.mail-mini:active{transform:scale(0.94)}
+
+/* ---------- Route Performance Client & Branch Dropdown Filter Bar ---------- */
+.route-filter-bar{
+  display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:10px;
+  background:rgba(241,245,249,0.75);border:1px solid rgba(203,213,225,0.75);
+  border-radius:10px;padding:9px 11px;
+}
+.rf-group{display:flex;flex-direction:column;gap:4px;min-width:190px;flex:1 1 200px}
+.rf-select{
+  border:1px solid rgba(203,213,225,0.95);background:#ffffff;
+  border-radius:8px;padding:6px 10px;font-family:inherit;font-size:11.5px;font-weight:600;
+  color:var(--ink);outline:none;cursor:pointer;
+  transition:border-color 0.35s ease, box-shadow 0.35s ease;
+}
+.rf-select:focus{border-color:rgba(37,99,235,0.65);box-shadow:0 0 0 2px rgba(37,99,235,0.14)}
+
+/* ---------- Dashboard Strong Escalation Alert Box ---------- */
+.alert-escalation{
+  background:linear-gradient(135deg, rgba(254,226,226,0.92), rgba(255,247,237,0.94));
+  border:1.5px solid rgba(220,38,38,0.42);border-left:5px solid #dc2626;
+  border-radius:14px;padding:12px 15px;margin-bottom:13px;
+  box-shadow:0 10px 24px -14px rgba(220,38,38,0.28);
+}
+.alert-esc-head{
+  display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;
+}
+.alert-esc-title{
+  display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;color:#991b1b;
+}
+.alert-esc-badge{
+  background:#dc2626;color:#fff;font-size:10px;font-weight:800;padding:2px 8px;border-radius:999px;
+}
+.alert-esc-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.alert-esc-select{
+  border:1px solid rgba(220,38,38,0.38);background:#fff;border-radius:8px;
+  padding:4.5px 9px;font-family:inherit;font-size:11px;font-weight:700;color:#7f1d1d;outline:none;cursor:pointer;
+}
+.alert-esc-points{
+  margin:0;padding-left:18px;font-size:11.5px;line-height:1.58;color:#7f1d1d;font-weight:600;
+}
+.alert-esc-points li{margin-bottom:2px}
+.alert-esc-meta{
+  margin-top:7px;padding-top:6px;border-top:1px dashed rgba(220,38,38,0.28);
+  font-size:10.5px;font-weight:700;color:#991b1b;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;
+}
 
 .box-search-wrap{position:relative;display:flex;align-items:center;margin-bottom:8px}
 .box-search-ico{position:absolute;left:9px;width:12px;height:12px;color:#64748b;pointer-events:none}
@@ -1633,9 +1697,38 @@ td.col-name, th.col-name{
 
   <!-- MAIN DASHBOARD -->
   <section id="dashboard" class="page-animate">
+    <!-- STRONG BRANCH ESCALATION ALERT BOX -->
+    <div class="alert-escalation" id="escalationAlertCard">
+      <div class="alert-esc-head">
+        <div class="alert-esc-title">
+          <span>🚨 URGENT BRANCH ESCALATION ALERT</span>
+          <span class="alert-esc-badge" id="alertOffenderBadge">0 Repeat Drivers (3+ Delays)</span>
+        </div>
+        <div class="alert-esc-controls">
+          <select id="alertBranchSelect" class="alert-esc-select" title="Select Branch to send strong escalation alert">
+            <option value="">All Branches</option>
+          </select>
+          <button type="button" class="wa-mini" onclick="shareEscalationAlert('wa')" title="Send Strong Alert on WhatsApp">__WA_ICON__</button>
+          <button type="button" class="mail-mini" onclick="shareEscalationAlert('mail')" title="Send Strong Alert via Mail">__MAIL_ICON__</button>
+        </div>
+      </div>
+      <ul class="alert-esc-points">
+        <li><b>3 reminders dene ke baad bhi driver change kyu nahi huya?</b> Immediate explanation &amp; driver replacement required.</li>
+        <li><b>Performance pe aapka kya action plan hai?</b> Branch-wise concrete recovery plan share karein.</li>
+        <li><b>Delay driver blacklist kyu nahi ho raha hai?</b> Repeat offender (3+ delays) drivers ko turant blacklist karein.</li>
+        <li><b>Client ki taraf se route close karne ka reminder aa raha hai</b> — SLA breach hone par route loss ka risk hai.</li>
+        <li><b>Gadi ka proper checkup karwao before placement</b> — fuel, tyre, mechanical &amp; driver readiness dispatch se pehle verify karein.</li>
+      </ul>
+      <div class="alert-esc-meta">
+        <span id="alertOffenderList">Repeat Offender Vehicles (3+ Delays): —</span>
+        <span>Select Branch &amp; click WhatsApp / Mail icon to send strong escalation</span>
+      </div>
+    </div>
+
     <div class="card status-outer">
       <div class="status-top-bar">
         <button type="button" class="wa-mini" onclick="shareTopSummaryWhatsApp()" title="Share Summary on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTopSummaryMail()" title="Share via Mail">__MAIL_ICON__</button>
       </div>
       <div class="summary-row">
         <button type="button" class="status-box box-closed" data-box="closed">
@@ -1677,6 +1770,7 @@ td.col-name, th.col-name{
           <div class="dd-actions">
             <button type="button" class="dl-mini" onclick="downloadCurrentDrawer()">⬇ Excel</button>
             <button type="button" class="wa-mini" onclick="shareDrawerWhatsApp()" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareDrawerMail()" title="Share via Mail">__MAIL_ICON__</button>
             <button type="button" class="dd-close" id="drawerCloseBtn">Hide ▲</button>
           </div>
         </div>
@@ -1707,6 +1801,7 @@ td.col-name, th.col-name{
           <span class="title-right">
             <button type="button" class="dl-mini" onclick="downloadBoxExcel('overallTbl','Overall_Performance','all')">⬇ Excel</button>
             <button type="button" class="wa-mini" onclick="shareTableWhatsApp('overallTbl','Overall Performance')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('overallTbl','Overall Performance')" title="Share via Mail">__MAIL_ICON__</button>
           </span>
         </h3>
         <div class="box-search-wrap">
@@ -1728,6 +1823,7 @@ td.col-name, th.col-name{
             <span class="badge-count" id="dashClientCount"></span>
             <button type="button" class="dl-mini" onclick="downloadBoxExcel('dashClientTbl','Client_Wise_Performance','all')">⬇ Excel</button>
             <button type="button" class="wa-mini" onclick="shareTableWhatsApp('dashClientTbl','Client Wise Performance')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('dashClientTbl','Client Wise Performance')" title="Share via Mail">__MAIL_ICON__</button>
           </span>
         </h3>
         <div class="box-search-wrap">
@@ -1751,6 +1847,7 @@ td.col-name, th.col-name{
             <span class="badge-count" id="dashBranchCount"></span>
             <button type="button" class="dl-mini" onclick="downloadBoxExcel('dashBranchTbl','Branch_Wise_Performance','all')">⬇ Excel</button>
             <button type="button" class="wa-mini" onclick="shareTableWhatsApp('dashBranchTbl','Branch Wise Performance')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('dashBranchTbl','Branch Wise Performance')" title="Share via Mail">__MAIL_ICON__</button>
           </span>
         </h3>
         <div class="box-search-wrap">
@@ -1772,6 +1869,7 @@ td.col-name, th.col-name{
             <span class="badge-count" id="dashForemanCount"></span>
             <button type="button" class="dl-mini" onclick="downloadBoxExcel('dashForemanTbl','Foreman_Performance','all')">⬇ Excel</button>
             <button type="button" class="wa-mini" onclick="shareTableWhatsApp('dashForemanTbl','Foreman Performance')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('dashForemanTbl','Foreman Performance')" title="Share via Mail">__MAIL_ICON__</button>
           </span>
         </h3>
         <div class="box-search-wrap">
@@ -1794,6 +1892,7 @@ td.col-name, th.col-name{
           <span class="title-right">
             <button type="button" class="dl-mini" onclick="downloadBoxExcel('topVehicleTbl','Top5_Delay_Vehicle','top5_vehicle')">⬇ Excel</button>
             <button type="button" class="wa-mini" onclick="shareTableWhatsApp('topVehicleTbl','Top 5 Delay Vehicle')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('topVehicleTbl','Top 5 Delay Vehicle')" title="Share via Mail">__MAIL_ICON__</button>
           </span>
         </h3>
         <div class="box-search-wrap">
@@ -1814,6 +1913,7 @@ td.col-name, th.col-name{
           <span class="title-right">
             <button type="button" class="dl-mini" onclick="downloadBoxExcel('topRouteTbl','Top3_Delay_Route','top3_route')">⬇ Excel</button>
             <button type="button" class="wa-mini" onclick="shareTableWhatsApp('topRouteTbl','Top 3 Delay Route')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('topRouteTbl','Top 3 Delay Route')" title="Share via Mail">__MAIL_ICON__</button>
           </span>
         </h3>
         <div class="box-search-wrap">
@@ -1837,6 +1937,7 @@ td.col-name, th.col-name{
           <span class="badge-count" id="dashKmCBCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('dashKmCBTbl','Client_Branch_Wise_KM','all')">⬇ Excel</button>
           <button type="button" class="wa-mini" onclick="shareTableWhatsApp('dashKmCBTbl','Client & Branch Wise KM Summary')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('dashKmCBTbl','Client & Branch Wise KM Summary')" title="Share via Mail">__MAIL_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -1867,6 +1968,7 @@ td.col-name, th.col-name{
           <span class="badge-count" id="clientCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('clientsTbl','Client_Performance','all')">⬇ Excel</button>
           <button type="button" class="wa-mini" onclick="shareTableWhatsApp('clientsTbl','Client Performance')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('clientsTbl','Client Performance')" title="Share via Mail">__MAIL_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -1887,6 +1989,7 @@ td.col-name, th.col-name{
           <span class="badge-count" id="clientRawCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('clientRawTbl','Client_Wise_Raw_Data','client_raw')">⬇ Excel</button>
           <button type="button" class="wa-mini" onclick="shareTableWhatsApp('clientRawTbl','Client Wise Raw Data')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('clientRawTbl','Client Wise Raw Data')" title="Share via Mail">__MAIL_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -1912,6 +2015,7 @@ td.col-name, th.col-name{
           <span class="badge-count" id="branchCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('branchesTbl','Branch_Performance','all')">⬇ Excel</button>
           <button type="button" class="wa-mini" onclick="shareTableWhatsApp('branchesTbl','Branch Performance')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('branchesTbl','Branch Performance')" title="Share via Mail">__MAIL_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -1932,6 +2036,7 @@ td.col-name, th.col-name{
           <span class="badge-count" id="branchRawCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('branchRawTbl','Branch_Wise_Raw_Data','branch_raw')">⬇ Excel</button>
           <button type="button" class="wa-mini" onclick="shareTableWhatsApp('branchRawTbl','Branch Wise Raw Data')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('branchRawTbl','Branch Wise Raw Data')" title="Share via Mail">__MAIL_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -1957,6 +2062,7 @@ td.col-name, th.col-name{
           <span class="badge-count" id="delayCBCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('delayCBTbl','Client_Branch_Wise_Delay','delay_cb')">⬇ Excel</button>
           <button type="button" class="wa-mini" onclick="shareTableWhatsApp('delayCBTbl','Client & Branch Wise Delay Summary')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('delayCBTbl','Client & Branch Wise Delay Summary')" title="Share via Mail">__MAIL_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -1984,6 +2090,7 @@ td.col-name, th.col-name{
           <span class="badge-count" id="delayCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('delaysTbl','Delay_Report','delay_cb')">⬇ Excel</button>
           <button type="button" class="wa-mini" onclick="shareTableWhatsApp('delaysTbl','Delay Report')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('delaysTbl','Delay Report')" title="Share via Mail">__MAIL_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -2005,10 +2112,22 @@ td.col-name, th.col-name{
       <span>Route Performance</span>
       <span class="title-right">
         <span class="badge-count" id="routeCount"></span>
-        <button type="button" class="dl-mini" onclick="downloadBoxExcel('routesTbl','Route_Performance','all')">⬇ Excel</button>
-        <button type="button" class="wa-mini" onclick="shareTableWhatsApp('routesTbl','Route Performance')" title="Share on WhatsApp">__WA_ICON__</button>
+        <button type="button" class="dl-mini" onclick="downloadBoxExcel('routesTbl','Route_Performance','route_filtered')">⬇ Excel</button>
+        <button type="button" class="wa-mini" onclick="shareRoutePerformance('wa')" title="Share Filtered Route Performance on WhatsApp">__WA_ICON__</button>
+        <button type="button" class="mail-mini" onclick="shareRoutePerformance('mail')" title="Send Filtered Route Performance via Mail">__MAIL_ICON__</button>
       </span>
     </h3>
+    <div class="route-filter-bar">
+      <div class="rf-group">
+        <label class="df-label" for="routeClientFilter">Client Filter</label>
+        <select id="routeClientFilter" class="rf-select"><option value="">All Clients</option></select>
+      </div>
+      <div class="rf-group">
+        <label class="df-label" for="routeBranchFilter">Branch Filter (Controlling Staff)</label>
+        <select id="routeBranchFilter" class="rf-select"><option value="">All Branches</option></select>
+      </div>
+      <button type="button" id="routeResetFilterBtn" class="df-reset">Reset Filters</button>
+    </div>
     <div class="box-search-wrap">
       <svg class="box-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
       <input type="search" class="box-search" id="srch-routes" data-tbody="routesTable" placeholder="Search route only...">
@@ -2030,6 +2149,7 @@ td.col-name, th.col-name{
           <span class="badge-count" id="arrivalFilterInfo"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('arrivalSummaryTbl','Arrival_Report','arrival')">⬇ Excel</button>
           <button type="button" class="wa-mini" onclick="shareTableWhatsApp('arrivalSummaryTbl','Arrival Report')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('arrivalSummaryTbl','Arrival Report')" title="Share via Mail">__MAIL_ICON__</button>
         </span>
       </h3>
       <div class="date-filter-bar">
@@ -2056,6 +2176,7 @@ td.col-name, th.col-name{
           <span class="badge-count" id="arrivalRawCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('arrivalRawTbl','Arrival_Wise_Raw_Data','arrival')">⬇ Excel</button>
           <button type="button" class="wa-mini" onclick="shareTableWhatsApp('arrivalRawTbl','Arrival Wise Raw Data')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('arrivalRawTbl','Arrival Wise Raw Data')" title="Share via Mail">__MAIL_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -2084,6 +2205,7 @@ td.col-name, th.col-name{
         <h3 class="section-title">
           <span>🚨 Driver Delay Escalation Policy</span>
           <button type="button" class="wa-mini" onclick="shareListWhatsApp('policyList1','Driver Delay Escalation Policy')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareListMail('policyList1','Driver Delay Escalation Policy')" title="Share via Mail">__MAIL_ICON__</button>
         </h3>
         <ul class="policy-list" id="policyList1">
           <li><b>1st Delay:</b> Immediate verbal counseling &amp; trip root-cause check.</li>
@@ -2095,6 +2217,7 @@ td.col-name, th.col-name{
         <h3 class="section-title">
           <span>📈 Performance Increase Kaise Hoga</span>
           <button type="button" class="wa-mini" onclick="shareListWhatsApp('policyList2','Performance Increase Plan')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareListMail('policyList2','Performance Increase Plan')" title="Share via Mail">__MAIL_ICON__</button>
         </h3>
         <ul class="policy-list" id="policyList2">
           <li><b>Pre-trip Readiness:</b> Departure se 30 min pehle vehicle check, fuel, tyres &amp; driver rest confirm karein.</li>
@@ -2128,6 +2251,7 @@ td.col-name, th.col-name{
             <span class="badge-count" id="remClientCnt"></span>
             <button type="button" class="dl-mini" onclick="downloadBoxExcel('remClientTbl','Client_Driver_Removal','action_raw')">⬇ Excel</button>
             <button type="button" class="wa-mini" onclick="shareTableWhatsApp('remClientTbl','Client Wise Driver Removal')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('remClientTbl','Client Wise Driver Removal')" title="Share via Mail">__MAIL_ICON__</button>
           </span>
         </h3>
         <div class="box-search-wrap">
@@ -2149,6 +2273,7 @@ td.col-name, th.col-name{
             <span class="badge-count" id="remBranchCnt"></span>
             <button type="button" class="dl-mini" onclick="downloadBoxExcel('remBranchTbl','Branch_Driver_Removal','action_raw')">⬇ Excel</button>
             <button type="button" class="wa-mini" onclick="shareTableWhatsApp('remBranchTbl','Branch Wise Driver Removal')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('remBranchTbl','Branch Wise Driver Removal')" title="Share via Mail">__MAIL_ICON__</button>
           </span>
         </h3>
         <div class="box-search-wrap">
@@ -2170,6 +2295,7 @@ td.col-name, th.col-name{
             <span class="badge-count" id="remForemanCnt"></span>
             <button type="button" class="dl-mini" onclick="downloadBoxExcel('remForemanTbl','Foreman_Driver_Removal','action_raw')">⬇ Excel</button>
             <button type="button" class="wa-mini" onclick="shareTableWhatsApp('remForemanTbl','Foreman Wise Driver Removal')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('remForemanTbl','Foreman Wise Driver Removal')" title="Share via Mail">__MAIL_ICON__</button>
           </span>
         </h3>
         <div class="box-search-wrap">
@@ -2192,6 +2318,7 @@ td.col-name, th.col-name{
           <span class="badge-count" id="actionPlanCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('actionPlanTbl','Action_Plan_Summary','action_raw')">⬇ Excel</button>
           <button type="button" class="wa-mini" onclick="shareTableWhatsApp('actionPlanTbl','Driver Action Plan Summary')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('actionPlanTbl','Driver Action Plan Summary')" title="Share via Mail">__MAIL_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -2213,6 +2340,7 @@ td.col-name, th.col-name{
           <span class="badge-count" id="actionRawCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('actionRawTbl','Action_Plan_Raw_Data','action_raw')">⬇ Excel</button>
           <button type="button" class="wa-mini" onclick="shareTableWhatsApp('actionRawTbl','Action Plan Raw Data')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('actionRawTbl','Action Plan Raw Data')" title="Share via Mail">__MAIL_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -2239,6 +2367,7 @@ td.col-name, th.col-name{
       <div class="ai-stats">
         <div id="aiSummaryStats" style="display:flex;gap:12px;flex-wrap:wrap"></div>
         <button type="button" class="wa-mini" onclick="shareTableWhatsApp('aiReasonTbl','AI Delay Remarks Summary')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('aiReasonTbl','AI Delay Remarks Summary')" title="Share via Mail">__MAIL_ICON__</button>
       </div>
     </div>
 
@@ -2250,6 +2379,7 @@ td.col-name, th.col-name{
             <span class="badge-count" id="aiReasonCnt"></span>
             <button type="button" class="dl-mini" onclick="downloadBoxExcel('aiReasonTbl','AI_Delay_Reasons','ai_raw')">⬇ Excel</button>
             <button type="button" class="wa-mini" onclick="shareTableWhatsApp('aiReasonTbl','AI One-Word Delay Reasons')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('aiReasonTbl','AI One-Word Delay Reasons')" title="Share via Mail">__MAIL_ICON__</button>
           </span>
         </h3>
         <div class="box-search-wrap">
@@ -2270,6 +2400,7 @@ td.col-name, th.col-name{
           <span class="title-right">
             <span class="badge-count" id="aiChartMeta"></span>
             <button type="button" class="wa-mini" onclick="shareTableWhatsApp('aiReasonTbl','AI Delay Reason Chart')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('aiReasonTbl','AI Delay Reason Chart')" title="Share via Mail">__MAIL_ICON__</button>
           </span>
         </h3>
         <div class="chart-canvas-wrap" style="height:290px"><canvas id="canvas-ai-reasons"></canvas></div>
@@ -2283,6 +2414,7 @@ td.col-name, th.col-name{
           <span class="badge-count" id="aiRawCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('aiRawTbl','AI_Analyzed_Raw_Data','ai_raw')">⬇ Excel</button>
           <button type="button" class="wa-mini" onclick="shareTableWhatsApp('aiRawTbl','AI Analyzed Delay Remarks')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('aiRawTbl','AI Analyzed Delay Remarks')" title="Share via Mail">__MAIL_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -2306,6 +2438,7 @@ td.col-name, th.col-name{
         <span>🚚 Fleet KM Utilisation Overview (Target: 14,000 km / Vehicle)</span>
         <span class="title-right">
           <button type="button" class="wa-mini" onclick="shareKmOverviewWhatsApp()" title="Share KM Summary on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareKmOverviewMail()" title="Share via Mail">__MAIL_ICON__</button>
         </span>
       </h3>
       <div class="km-kpi-grid" style="margin-bottom:0">
@@ -2344,6 +2477,7 @@ td.col-name, th.col-name{
           <span class="badge-count" id="utilKmCBCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('utilKmCBTbl','Client_Branch_KM_Summary','util_cb')">⬇ Excel</button>
           <button type="button" class="wa-mini" onclick="shareTableWhatsApp('utilKmCBTbl','Client & Branch Wise KM Summary')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('utilKmCBTbl','Client & Branch Wise KM Summary')" title="Share via Mail">__MAIL_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -2371,6 +2505,7 @@ td.col-name, th.col-name{
           <span class="badge-count" id="vehicleCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('utilisationTbl','Vehicle_Utilisation_KM','util_cb')">⬇ Excel</button>
           <button type="button" class="wa-mini" onclick="shareTableWhatsApp('utilisationTbl','Vehicle Utilisation (Target 14,000 KM)')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('utilisationTbl','Vehicle Utilisation (Target 14,000 KM)')" title="Share via Mail">__MAIL_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -2399,6 +2534,7 @@ td.col-name, th.col-name{
           <span class="badge-count" id="vehRouteKmCount"></span>
           <button type="button" class="dl-mini" onclick="downloadBoxExcel('vehRouteKmTbl','Vehicle_Route_Wise_KM','util_route')">⬇ Excel</button>
           <button type="button" class="wa-mini" onclick="shareTableWhatsApp('vehRouteKmTbl','Vehicle Route Wise KM Breakdown')" title="Share on WhatsApp">__WA_ICON__</button>
+            <button type="button" class="mail-mini" onclick="shareTableMail('vehRouteKmTbl','Vehicle Route Wise KM Breakdown')" title="Share via Mail">__MAIL_ICON__</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -2427,6 +2563,7 @@ const allRows = __INITIAL_ROWS_JSON__.filter(r => r.isClosed);
 const STATUS_TEXT = __INITIAL_STATUS_JSON__;
 const STATUS_IS_ERR = __INITIAL_STATUS_ERR__;
 const WA_ICON_HTML = __WA_ICON_JSON__;
+const MAIL_ICON_HTML = __MAIL_ICON_JSON__;
 const MAX_DD_ROWS = 1000;
 const KM_TARGET = 14000;
 const BAND_ORDER = ['0-1 hrs', '1-2 hrs', '2-5 hrs', '5-10 hrs', '10 Above'];
@@ -2482,6 +2619,9 @@ let selectedBranchFilter = '';
 let selectedDelayCB = null;
 let selectedUtilCB = null;
 let selectedUtilVehicle = '';
+let selectedRouteClient = '';
+let selectedRouteBranch = '';
+let lastRouteFilteredRows = [];
 let selectedActionCat = '';
 let selectedActionVehicle = '';
 let selectedActionGroup = null;
@@ -2634,6 +2774,7 @@ function getReferenceRawRows(scope){
   if(scope === 'delay_cb') return lastDelayCBRows;
   if(scope === 'util_cb') return lastUtilCBRows;
   if(scope === 'util_route') return lastUtilRouteRows;
+  if(scope === 'route_filtered') return lastRouteFilteredRows;
   if(scope === 'arrival') return lastArrivalRows;
   if(scope === 'client_raw') return lastClientRawRows;
   if(scope === 'branch_raw') return lastBranchRawRows;
@@ -2774,6 +2915,118 @@ function shareListWhatsApp(listId, title){
   const items = [...ul.querySelectorAll('li')].map(li => `• ${li.textContent.replace(/\s+/g, ' ').trim()}`);
   if(!items.length) return;
   openWhatsAppText([`*${title}*`, ...items].join('\n'));
+}
+
+// ---------- Per-Box Mail Share Helpers ----------
+function openMailText(subject, body){
+  const cleanBody = String(body || '').replace(/\*/g, '');
+  window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(cleanBody)}`;
+}
+
+function shareTableMail(tableId, title){
+  const msg = formatAOAForWhatsApp(tableToAOA(tableId), title);
+  if(!msg){ alert('No data available in this box to send via Mail.'); return; }
+  openMailText(`Fleet Dashboard — ${title}`, msg);
+}
+
+function shareChartMail(chartId){
+  const def = CHART_DEFS.find(d => d.id === chartId);
+  const title = def ? def.title : chartId;
+  const cache = chartDataCache[chartId];
+  if(!cache || !cache.summaryAOA || cache.summaryAOA.length <= 1){
+    alert('No chart data available to send via Mail.');
+    return;
+  }
+  const msg = formatAOAForWhatsApp(cache.summaryAOA, title);
+  if(msg) openMailText(`Fleet Dashboard — ${title}`, msg);
+}
+
+function shareDrawerMail(){
+  const title = $('drawerTitle') ? $('drawerTitle').textContent : 'Trip Details';
+  shareTableMail('drawerTbl', title);
+}
+
+function shareTopSummaryMail(){
+  if(!allRows.length){ alert('No data available to send via Mail.'); return; }
+  const total = allRows.length;
+  const dTrips = allRows.filter(r => r.isDelayed);
+  const delayed = dTrips.length;
+  const onTime = total - delayed;
+  const lines = [
+    'Fleet Dashboard Summary',
+    `Trip Closed: ${total} | On-Time: ${onTime} (${pct(onTime, total)}%) | Delay: ${delayed} (${pct(delayed, total)}%)`,
+    '',
+    'Delay Bands:',
+    ...BAND_ORDER.map(b => {
+      const c = dTrips.filter(r => r.delayBand === b).length;
+      return `- ${b}: ${c} (${pct(c, delayed)}%)`;
+    })
+  ];
+  openMailText('Fleet Dashboard — Overall Summary', lines.join('\n'));
+}
+
+function shareKmOverviewMail(){
+  if(!allRows.length){ alert('No KM data available to send via Mail.'); return; }
+  const lines = [
+    'Fleet KM Utilisation Overview (Target: 14,000 km / Vehicle)',
+    `Total Vehicles: ${$('kmTotalVeh').textContent}`,
+    `Total Target KM: ${$('kmTotalTarget').textContent}`,
+    `Total Covered KM: ${$('kmTotalCovered').textContent}`,
+    `Remaining KM: ${$('kmTotalRemain').textContent}`,
+    `Overall KM Util: ${$('kmOverallUtilPct').textContent}`
+  ];
+  openMailText('Fleet Dashboard — KM Utilisation Overview', lines.join('\n'));
+}
+
+function shareListMail(listId, title){
+  const ul = $(listId);
+  if(!ul) return;
+  const items = [...ul.querySelectorAll('li')].map(li => `- ${li.textContent.replace(/\s+/g, ' ').trim()}`);
+  if(!items.length) return;
+  openMailText(`Fleet Dashboard — ${title}`, [title, ...items].join('\n'));
+}
+
+function shareRoutePerformance(channel){
+  const parts = [];
+  if(selectedRouteClient) parts.push(`Client: ${selectedRouteClient}`);
+  if(selectedRouteBranch) parts.push(`Branch: ${selectedRouteBranch}`);
+  const title = parts.length ? `Route Performance (${parts.join(' | ')})` : 'Route Performance';
+  if(channel === 'mail') shareTableMail('routesTbl', title);
+  else shareTableWhatsApp('routesTbl', title);
+}
+
+function shareEscalationAlert(channel){
+  const branchSel = $('alertBranchSelect') ? $('alertBranchSelect').value : '';
+  const targetRows = branchSel ? allRows.filter(r => (r.branch || 'Unknown') === branchSel) : allRows;
+  const offenders = groupStats(targetRows, 'vehicle')
+    .filter(v => v.delayed >= 3)
+    .sort((a, b) => b.delayed - a.delayed);
+  const vehText = offenders.length
+    ? offenders.slice(0, 12).map(v => `• ${v.name} (${v.delayed} delays / ${v.total} trips)`).join('\n')
+    : '• Repeat delay vehicles flagged in Action Plan';
+  const branchTitle = branchSel || 'All Branches';
+  const lines = [
+    `*URGENT ESCALATION ALERT — ${branchTitle}*`,
+    '',
+    'Dear Branch Team,',
+    '',
+    '1) *3 reminders dene ke baad bhi driver change kyu nahi huya?* Is par turant clarification aur replacement update dein.',
+    '2) *Performance pe aapka kya action plan hai?* Route-wise concrete action plan share karein.',
+    '3) *Delay driver blacklist kyu nahi ho raha hai?* Repeat offender (3+ delays) drivers ko turant blacklist kiya jaye.',
+    '4) *Client ki taraf se route close karne ka reminder aa raha hai* — lagatar delay se route loss ka direct risk hai.',
+    '5) *Gadi ka proper checkup karwao before placement* — mechanical, tyre, fuel aur driver readiness dispatch se pehle confirm karein.',
+    '',
+    `*Repeat Offender Vehicles (3+ Delays) — ${offenders.length}:*`,
+    vehText,
+    '',
+    'Please respond with immediate corrective action today.'
+  ];
+  const msg = lines.join('\n');
+  if(channel === 'mail'){
+    openMailText(`URGENT ESCALATION: Driver Replacement & Performance Action Plan — ${branchTitle}`, msg);
+  } else {
+    openWhatsAppText(msg);
+  }
 }
 
 function buildClientBranchDelayStats(rows){
@@ -3391,6 +3644,7 @@ function initChartsDOM(){
           <span class="badge-count" id="chart-cnt-${def.id}"></span>
           <button type="button" class="dl-mini" onclick="downloadChartExcel('${def.id}')">⬇ Excel</button>
           <button type="button" class="wa-mini" onclick="shareChartWhatsApp('${def.id}')" title="Share on WhatsApp">${WA_ICON_HTML}</button>
+            <button type="button" class="mail-mini" onclick="shareChartMail('${def.id}')" title="Share via Mail">${MAIL_ICON_HTML}</button>
         </span>
       </h3>
       <div class="box-search-wrap">
@@ -3715,8 +3969,48 @@ function render(){
     </tr>
   `).join('') || `<tr><td colspan="10" class="empty-cell">${noMatchMsg}</td></tr>`;
 
-  $('routeCount').textContent = `(${routes.length})`;
-  $('routesTable').innerHTML = renderFullTabRows([...routes].sort((a,b) => b.total - a.total), noMatchMsg);
+  // Populate Route Performance Client & Branch dropdowns
+  const rcSel = $('routeClientFilter');
+  const rbSel = $('routeBranchFilter');
+  if(rcSel){
+    const prevC = selectedRouteClient;
+    const cList = [...new Set(rows.map(r => r.client || 'Unknown'))].sort();
+    rcSel.innerHTML = '<option value="">All Clients</option>' + cList.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+    rcSel.value = cList.includes(prevC) ? prevC : '';
+    selectedRouteClient = rcSel.value;
+  }
+  if(rbSel){
+    const prevB = selectedRouteBranch;
+    const bList = [...new Set(rows.map(r => r.branch || 'Unknown'))].sort();
+    rbSel.innerHTML = '<option value="">All Branches</option>' + bList.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+    rbSel.value = bList.includes(prevB) ? prevB : '';
+    selectedRouteBranch = rbSel.value;
+  }
+
+  // Populate Dashboard Escalation Alert Branch dropdown & offender stats
+  const abSel = $('alertBranchSelect');
+  if(abSel){
+    const prevAB = abSel.value;
+    const bListAlert = [...new Set(rows.map(r => r.branch || 'Unknown'))].sort();
+    abSel.innerHTML = '<option value="">All Branches</option>' + bListAlert.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+    abSel.value = bListAlert.includes(prevAB) ? prevAB : '';
+  }
+  updateEscalationAlertUI();
+
+  const routeFilteredRows = rows.filter(r => {
+    if(selectedRouteClient && (r.client || 'Unknown') !== selectedRouteClient) return false;
+    if(selectedRouteBranch && (r.branch || 'Unknown') !== selectedRouteBranch) return false;
+    return true;
+  });
+  lastRouteFilteredRows = routeFilteredRows;
+  const filteredRoutes = groupStats(routeFilteredRows, 'route').sort((a,b) => b.total - a.total);
+  const rfTags = [];
+  if(selectedRouteClient) rfTags.push(selectedRouteClient);
+  if(selectedRouteBranch) rfTags.push(selectedRouteBranch);
+  $('routeCount').textContent = rfTags.length
+    ? `(${filteredRoutes.length} routes · ${rfTags.join(' / ')})`
+    : `(${filteredRoutes.length})`;
+  $('routesTable').innerHTML = renderFullTabRows(filteredRoutes, noMatchMsg);
 
   renderArrivalReport(rows, noMatchMsg);
   renderActionPlan(rows, noMatchMsg);
@@ -3848,6 +4142,33 @@ $('utilisationTable').addEventListener('click', e => {
   if(selectedUtilVehicle){ $('vehRouteKmCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
 });
 
+function updateEscalationAlertUI(){
+  const branchSel = $('alertBranchSelect') ? $('alertBranchSelect').value : '';
+  const targetRows = branchSel ? allRows.filter(r => (r.branch || 'Unknown') === branchSel) : allRows;
+  const offenders = groupStats(targetRows, 'vehicle')
+    .filter(v => v.delayed >= 3)
+    .sort((a, b) => b.delayed - a.delayed);
+  if($('alertOffenderBadge')){
+    $('alertOffenderBadge').textContent = `${offenders.length} Repeat Drivers (3+ Delays)`;
+  }
+  if($('alertOffenderList')){
+    $('alertOffenderList').textContent = offenders.length
+      ? `Repeat Offenders (3+ Delays): ${offenders.slice(0, 6).map(v => `${v.name} (${v.delayed})`).join(', ')}${offenders.length > 6 ? ` +${offenders.length - 6} more` : ''}`
+      : 'Repeat Offenders (3+ Delays): None in current selection';
+  }
+}
+
+$('alertBranchSelect').addEventListener('change', () => updateEscalationAlertUI());
+$('routeClientFilter').addEventListener('change', e => { selectedRouteClient = e.target.value; render(); });
+$('routeBranchFilter').addEventListener('change', e => { selectedRouteBranch = e.target.value; render(); });
+$('routeResetFilterBtn').addEventListener('click', () => {
+  selectedRouteClient = '';
+  selectedRouteBranch = '';
+  $('routeClientFilter').value = '';
+  $('routeBranchFilter').value = '';
+  render();
+});
+
 $('arrFromDate').addEventListener('change', e => { arrFromDate = e.target.value; arrSelectedDate = ''; render(); });
 $('arrToDate').addEventListener('change', e => { arrToDate = e.target.value; arrSelectedDate = ''; render(); });
 $('arrResetBtn').addEventListener('click', () => {
@@ -3904,6 +4225,8 @@ final_html = (
     .replace("__INITIAL_STATUS_ERR__", status_is_err_json)
     .replace("__WA_ICON_JSON__", wa_icon_json)
     .replace("__WA_ICON__", WA_SVG_ICON)
+    .replace("__MAIL_ICON_JSON__", mail_icon_json)
+    .replace("__MAIL_ICON__", MAIL_SVG_ICON)
 )
 
 components.html(final_html, height=1120, scrolling=True)
